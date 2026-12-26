@@ -1,6 +1,7 @@
 package io.nexusclone.engine
 
 import android.app.ActivityManager
+import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -14,6 +15,7 @@ import io.nexusclone.data.LogEventType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.niunaijun.blackbox.BlackBoxCore
+import top.niunaijun.blackbox.core.GmsCore
 import top.niunaijun.blackbox.core.env.BEnvironment
 import java.io.File
 
@@ -119,6 +121,12 @@ object CloneEngineManager {
             if (!res.success) {
                 error(res.msg ?: "Install failed for $packageName")
             }
+            // Auto-bridge Google Play Services so cloned apps don't spam GMS missing notifications
+            runCatching {
+                if (!GmsCore.isInstalledGoogleService(nextUserId)) {
+                    GmsCore.installGApps(nextUserId)
+                }
+            }
             ActivityLogStore.log(
                 LogEventType.SESSION,
                 "Cloned $packageName into Instance #${nextUserId + 1}",
@@ -148,6 +156,82 @@ object CloneEngineManager {
             )
             pkg to targetUser
         }
+    }
+
+    fun launchOnDisplay(
+        packageName: String,
+        userId: Int,
+        displayId: Int,
+        deepLinkUri: String? = null
+    ): Boolean {
+        return try {
+            val core = BlackBoxCore.get()
+            val intent = if (!deepLinkUri.isNullOrBlank()) {
+                Intent(Intent.ACTION_VIEW, Uri.parse(deepLinkUri)).apply {
+                    setPackage(packageName)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            } else {
+                BlackBoxCore.getBPackageManager().getLaunchIntentForPackage(packageName, userId)
+                    ?: return launchForeground(packageName, userId, deepLinkUri)
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val options = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && displayId > 0) {
+                ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
+            } else {
+                null
+            }
+            BlackBoxCore.getBActivityManager().startActivityAms(
+                userId, intent, null, null, null, -1, 0, options
+            )
+            ActivityLogStore.log(
+                LogEventType.SESSION,
+                if (displayId > 0) "Launched onto Virtual Display #$displayId" else "Launched in foreground",
+                instanceKey = "$packageName#$userId",
+                instanceLabel = "$packageName #${userId + 1}"
+            )
+            true
+        } catch (e: Exception) {
+            ActivityLogStore.log(
+                LogEventType.SESSION,
+                "Display launch failed: ${e.message}",
+                instanceKey = "$packageName#$userId",
+                instanceLabel = "$packageName #${userId + 1}",
+                isError = true
+            )
+            false
+        }
+    }
+
+    suspend fun setGmsEnabledForAllUsers(enabled: Boolean): Int = withContext(Dispatchers.IO) {
+        val core = BlackBoxCore.get()
+        val users = runCatching { core.users.map { it.id } }.getOrDefault(listOf(0)).ifEmpty { listOf(0) }
+        var count = 0
+        for (uid in users) {
+            runCatching {
+                if (enabled) {
+                    if (!GmsCore.isInstalledGoogleService(uid)) {
+                        GmsCore.installGApps(uid)
+                    }
+                    count++
+                } else {
+                    GmsCore.uninstallGApps(uid)
+                    count++
+                }
+            }
+        }
+        ActivityLogStore.log(
+            LogEventType.SYSTEM,
+            if (enabled) "Bridged Google Play Services for $count slot(s)" else "Removed Google Play Services bridge for $count slot(s)"
+        )
+        count
+    }
+
+    fun isGmsEnabledAny(): Boolean {
+        return runCatching {
+            val users = BlackBoxCore.get().users.map { it.id }.ifEmpty { listOf(0) }
+            users.any { GmsCore.isInstalledGoogleService(it) }
+        }.getOrDefault(false)
     }
 
     fun launchForeground(packageName: String, userId: Int, deepLinkUri: String? = null): Boolean {

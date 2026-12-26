@@ -1,6 +1,5 @@
 package io.nexusclone.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,10 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,8 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,6 +30,9 @@ import io.nexusclone.data.ControlsMode
 import io.nexusclone.data.DiscordAlertConfig
 import io.nexusclone.data.DisplayPreset
 import io.nexusclone.data.LogEventType
+import io.nexusclone.ui.theme.FishyBackground
+import io.nexusclone.ui.theme.FishyGhostPillButton
+import io.nexusclone.ui.theme.FishyPrimaryPillButton
 import io.nexusclone.ui.theme.HudCard
 import io.nexusclone.ui.theme.HudColors
 import io.nexusclone.ui.theme.HudStatusPill
@@ -50,6 +47,7 @@ fun SettingsScreen(
     hideRoot: Boolean,
     disableFlagSecure: Boolean,
     daemonEnabled: Boolean,
+    gmsEnabled: Boolean,
     controlsMode: ControlsMode,
     controlsDetail: String,
     discoveredPairingPort: Int?,
@@ -62,6 +60,8 @@ fun SettingsScreen(
     onToggleHideRoot: (Boolean) -> Unit,
     onToggleDisableFlagSecure: (Boolean) -> Unit,
     onToggleDaemon: (Boolean) -> Unit,
+    onToggleGms: (Boolean) -> Unit,
+    onRequestAllFilesAccess: () -> Unit,
     onConnectShizuku: () -> Unit,
     onConnectRoot: () -> Unit,
     onStartAdbPairing: () -> Unit,
@@ -75,76 +75,70 @@ fun SettingsScreen(
     onCopyDiagnostics: () -> Unit,
     onCheckUpdates: () -> Unit
 ) {
-    var section by remember { mutableStateOf(0) } // 0 = Engine, 1 = Controls, 2 = Logs & Discord
+    var section by remember { mutableStateOf(0) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(HudColors.BgDeep)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-    ) {
-        Text(
-            "SETTINGS · CONTROLS · LOGS",
-            color = HudColors.Cyan,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace
-        )
-        Spacer(Modifier.height(8.dp))
+    FishyBackground {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Text("Settings", color = HudColors.HeadingInk, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Engine, Controls Bridge & Discord Alerts", color = HudColors.TextMuted, fontSize = 13.sp)
+            Spacer(Modifier.height(10.dp))
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("ENGINE", "CONTROLS", "LOGS / DISCORD").forEachIndexed { idx, title ->
-                Button(
-                    onClick = { section = idx },
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 6.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (section == idx) HudColors.Cyan else HudColors.SurfaceElevated,
-                        contentColor = if (section == idx) Color(0xFF04121A) else HudColors.TextPrimary
-                    ),
-                    shape = RoundedCornerShape(8.dp)
-                ) { Text(title, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Engine", "Controls", "Logs & Discord").forEachIndexed { idx, title ->
+                    if (section == idx) {
+                        FishyPrimaryPillButton(title, onClick = { section = idx }, modifier = Modifier.weight(1f))
+                    } else {
+                        FishyGhostPillButton(title, onClick = { section = idx }, modifier = Modifier.weight(1f))
+                    }
+                }
             }
-        }
 
-        Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
 
-        when (section) {
-            0 -> EngineSettingsSection(
-                displayPreset = displayPreset,
-                foregroundFallback = foregroundFallback,
-                hideRoot = hideRoot,
-                disableFlagSecure = disableFlagSecure,
-                daemonEnabled = daemonEnabled,
-                onSelectPreset = onSelectPreset,
-                onToggleForegroundFallback = onToggleForegroundFallback,
-                onToggleHideRoot = onToggleHideRoot,
-                onToggleDisableFlagSecure = onToggleDisableFlagSecure,
-                onToggleDaemon = onToggleDaemon,
-                onRequestBatteryOptimization = onRequestBatteryOptimization,
-                onCopyDiagnostics = onCopyDiagnostics,
-                onCheckUpdates = onCheckUpdates
-            )
-            1 -> ControlsSetupSection(
-                controlsMode = controlsMode,
-                controlsDetail = controlsDetail,
-                discoveredPairingPort = discoveredPairingPort,
-                discoveredConnectPort = discoveredConnectPort,
-                isSearchingAdb = isSearchingAdb,
-                onConnectShizuku = onConnectShizuku,
-                onConnectRoot = onConnectRoot,
-                onStartAdbPairing = onStartAdbPairing,
-                onStopAdbPairing = onStopAdbPairing,
-                onManualAdbConnect = onManualAdbConnect,
-                onOpenWirelessDebugSettings = onOpenWirelessDebugSettings
-            )
-            else -> LogsAndDiscordSection(
-                logs = logs,
-                initialDiscord = discordConfig,
-                onSaveDiscord = onSaveDiscord,
-                onTestDiscord = onTestDiscord,
-                onClearLogs = onClearLogs
-            )
+            when (section) {
+                0 -> EngineSettingsSection(
+                    displayPreset = displayPreset,
+                    foregroundFallback = foregroundFallback,
+                    hideRoot = hideRoot,
+                    disableFlagSecure = disableFlagSecure,
+                    daemonEnabled = daemonEnabled,
+                    gmsEnabled = gmsEnabled,
+                    onSelectPreset = onSelectPreset,
+                    onToggleForegroundFallback = onToggleForegroundFallback,
+                    onToggleHideRoot = onToggleHideRoot,
+                    onToggleDisableFlagSecure = onToggleDisableFlagSecure,
+                    onToggleDaemon = onToggleDaemon,
+                    onToggleGms = onToggleGms,
+                    onRequestAllFilesAccess = onRequestAllFilesAccess,
+                    onRequestBatteryOptimization = onRequestBatteryOptimization,
+                    onCopyDiagnostics = onCopyDiagnostics,
+                    onCheckUpdates = onCheckUpdates
+                )
+                1 -> ControlsSetupSection(
+                    controlsMode = controlsMode,
+                    controlsDetail = controlsDetail,
+                    discoveredPairingPort = discoveredPairingPort,
+                    discoveredConnectPort = discoveredConnectPort,
+                    isSearchingAdb = isSearchingAdb,
+                    onConnectShizuku = onConnectShizuku,
+                    onConnectRoot = onConnectRoot,
+                    onStartAdbPairing = onStartAdbPairing,
+                    onStopAdbPairing = onStopAdbPairing,
+                    onManualAdbConnect = onManualAdbConnect,
+                    onOpenWirelessDebugSettings = onOpenWirelessDebugSettings
+                )
+                else -> LogsAndDiscordSection(
+                    logs = logs,
+                    initialDiscord = discordConfig,
+                    onSaveDiscord = onSaveDiscord,
+                    onTestDiscord = onTestDiscord,
+                    onClearLogs = onClearLogs
+                )
+            }
         }
     }
 }
@@ -156,27 +150,34 @@ private fun EngineSettingsSection(
     hideRoot: Boolean,
     disableFlagSecure: Boolean,
     daemonEnabled: Boolean,
+    gmsEnabled: Boolean,
     onSelectPreset: (DisplayPreset) -> Unit,
     onToggleForegroundFallback: (Boolean) -> Unit,
     onToggleHideRoot: (Boolean) -> Unit,
     onToggleDisableFlagSecure: (Boolean) -> Unit,
     onToggleDaemon: (Boolean) -> Unit,
+    onToggleGms: (Boolean) -> Unit,
+    onRequestAllFilesAccess: () -> Unit,
     onRequestBatteryOptimization: () -> Unit,
     onCopyDiagnostics: () -> Unit,
     onCheckUpdates: () -> Unit
 ) {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 96.dp)) {
         item {
             HudCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("LIVE DISPLAY RESOLUTION & FPS", color = HudColors.Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Live Display Preset", color = HudColors.HeadingInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     DisplayPreset.entries.forEach { preset ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Text(preset.label, color = HudColors.TextPrimary, fontSize = 13.sp)
                             FilterChip(
                                 selected = displayPreset == preset,
                                 onClick = { onSelectPreset(preset) },
-                                label = { Text(if (displayPreset == preset) "ACTIVE" else "SELECT", fontSize = 10.sp) }
+                                label = { Text(if (displayPreset == preset) "Active" else "Use", fontSize = 11.sp) }
                             )
                         }
                     }
@@ -185,8 +186,9 @@ private fun EngineSettingsSection(
         }
         item {
             HudCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("VIRTUAL ENGINE OPTIONS", color = HudColors.Violet, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Virtual Engine", color = HudColors.HeadingInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    ToggleRow("Google Play Services Bridge", "Links host GMS into clone slots & suppresses GMS notifications", gmsEnabled, onToggleGms)
                     ToggleRow("Open without Live preview", "Foreground fallback when secondary displays are unsupported", foregroundFallback, onToggleForegroundFallback)
                     ToggleRow("Hide Root inside Clones", "Mask su/Magisk traces from virtualized apps", hideRoot, onToggleHideRoot)
                     ToggleRow("Disable FLAG_SECURE", "Allow live preview capture of protected surfaces", disableFlagSecure, onToggleDisableFlagSecure)
@@ -196,22 +198,14 @@ private fun EngineSettingsSection(
         }
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onRequestBatteryOptimization, modifier = Modifier.weight(1f)) {
-                    Text("IGNORE BATTERY OPT", fontSize = 11.sp)
-                }
-                OutlinedButton(onClick = onCopyDiagnostics, modifier = Modifier.weight(1f)) {
-                    Text("COPY DIAGNOSTICS", fontSize = 11.sp)
-                }
+                FishyGhostPillButton("All Files Access", onClick = onRequestAllFilesAccess, modifier = Modifier.weight(1f))
+                FishyGhostPillButton("Ignore Battery Opt", onClick = onRequestBatteryOptimization, modifier = Modifier.weight(1f))
             }
         }
         item {
-            Button(
-                onClick = onCheckUpdates,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = HudColors.Cyan, contentColor = Color(0xFF04121A)),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Text("CHECK FOR GITHUB UPDATES", fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FishyGhostPillButton("Copy Diagnostics", onClick = onCopyDiagnostics, modifier = Modifier.weight(1f))
+                FishyPrimaryPillButton("Check Updates", onClick = onCheckUpdates, modifier = Modifier.weight(1f))
             }
         }
     }
@@ -234,69 +228,54 @@ private fun ControlsSetupSection(
     var manualHost by remember { mutableStateOf("127.0.0.1") }
     var manualPort by remember { mutableStateOf("") }
 
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 96.dp)) {
         item {
-            HudCard(
-                modifier = Modifier.fillMaxWidth(),
-                accentColor = if (controlsMode == ControlsMode.NONE) HudColors.Amber else HudColors.Emerald
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            HudCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text("STATUS", color = HudColors.TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                        HudStatusPill(controlsMode.label.uppercase(), if (controlsMode == ControlsMode.NONE) HudColors.Amber else HudColors.Emerald)
+                        Text("Controls Bridge", color = HudColors.HeadingInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        HudStatusPill(controlsMode.label, if (controlsMode == ControlsMode.NONE) HudColors.Amber else HudColors.Emerald)
                     }
-                    Text(controlsDetail, color = HudColors.TextPrimary, fontSize = 13.sp)
+                    Text(controlsDetail, color = HudColors.TextMuted, fontSize = 13.sp)
                 }
             }
         }
         item {
-            HudCard(modifier = Modifier.fillMaxWidth(), accentColor = HudColors.Cyan) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("ONE-TAP PRIVILEGED BRIDGES", color = HudColors.Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    Button(
-                        onClick = onConnectShizuku,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = HudColors.Cyan, contentColor = Color(0xFF04121A))
-                    ) { Text("CONNECT SHIZUKU (RECOMMENDED)", fontWeight = FontWeight.Bold) }
-                    OutlinedButton(onClick = onConnectRoot, modifier = Modifier.fillMaxWidth()) {
-                        Text("CONNECT ROOT (SU)")
-                    }
+            HudCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Privileged Bridges", color = HudColors.HeadingInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    FishyPrimaryPillButton("Connect Shizuku (Recommended)", onClick = onConnectShizuku, modifier = Modifier.fillMaxWidth())
+                    FishyGhostPillButton("Connect Root (su)", onClick = onConnectRoot, modifier = Modifier.fillMaxWidth())
                 }
             }
         }
         item {
-            HudCard(modifier = Modifier.fillMaxWidth(), accentColor = HudColors.Violet) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("ANDROID 11+ WIRELESS DEBUGGING PAIRING", color = HudColors.Violet, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            HudCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Android 11+ Wireless Debugging", color = HudColors.HeadingInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        "Tap Start Pairing, open Wireless Debugging -> Pair device with pairing code, then expand the NexusClone notification to submit the 6-digit code.",
+                        "Tap Start Pairing, open Wireless Debugging -> Pair device with pairing code, then submit the 6-digit code in the notification.",
                         color = HudColors.TextMuted,
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                     )
                     if (discoveredPairingPort != null || discoveredConnectPort != null) {
-                        Text(
-                            "Discovered: pairing=${discoveredPairingPort ?: "-"} · connect=${discoveredConnectPort ?: "-"}",
-                            color = HudColors.Emerald,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace
-                        )
+                        HudStatusPill("Ports: pair=${discoveredPairingPort ?: "-"} · connect=${discoveredConnectPort ?: "-"}", HudColors.Emerald)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(
+                        FishyPrimaryPillButton(
+                            if (isSearchingAdb) "Stop Pairing" else "Start Pairing",
                             onClick = if (isSearchingAdb) onStopAdbPairing else onStartAdbPairing,
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = HudColors.Violet)
-                        ) { Text(if (isSearchingAdb) "STOP PAIRING" else "START PAIRING") }
-                        OutlinedButton(onClick = onOpenWirelessDebugSettings, modifier = Modifier.weight(1f)) {
-                            Text("DEV SETTINGS")
-                        }
+                            modifier = Modifier.weight(1f)
+                        )
+                        FishyGhostPillButton("Dev Settings", onClick = onOpenWirelessDebugSettings, modifier = Modifier.weight(1f))
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedTextField(
                             value = manualHost,
                             onValueChange = { manualHost = it },
                             label = { Text("Host") },
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
@@ -304,16 +283,18 @@ private fun ControlsSetupSection(
                             onValueChange = { manualPort = it.filter { c -> c.isDigit() } },
                             label = { Text("Port") },
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    OutlinedButton(
+                    FishyGhostPillButton(
+                        "Manual Connect",
                         onClick = {
                             val p = manualPort.toIntOrNull() ?: 0
                             if (p > 0) onManualAdbConnect(manualHost, p)
                         },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("MANUAL CONNECT") }
+                    )
                 }
             }
         }
@@ -337,21 +318,20 @@ private fun LogsAndDiscordSection(
         if (selectedFilter == null) logs else logs.filter { it.type == selectedFilter }
     }
 
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 96.dp)) {
         item {
-            HudCard(modifier = Modifier.fillMaxWidth(), accentColor = HudColors.Violet) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("DISCORD WEBHOOK ALERTS", color = HudColors.Violet, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            HudCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Discord Webhook Alerts", color = HudColors.HeadingInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     ToggleRow("Enable Discord Alerts", "Best-effort embeds for session, OCR, and recovery events", discord.enabled) {
                         discord = discord.copy(enabled = it)
                     }
                     OutlinedTextField(
                         value = newWebhookInput,
                         onValueChange = { newWebhookInput = it },
-                        label = {
-                            Text(if (discord.webhookUrl.isNotBlank()) "Webhook saved (leave blank to keep)" else "Paste Discord Webhook URL")
-                        },
+                        label = { Text(if (discord.webhookUrl.isNotBlank()) "Webhook saved (leave blank to keep)" else "Paste Discord Webhook URL") },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -359,39 +339,39 @@ private fun LogsAndDiscordSection(
                         onValueChange = { discord = discord.copy(deviceNickname = it) },
                         label = { Text("Device nickname") },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(
+                        FishyPrimaryPillButton(
+                            "Save",
                             onClick = {
-                                val resolved = discord.copy(
-                                    webhookUrl = newWebhookInput.ifBlank { discord.webhookUrl }
-                                )
+                                val resolved = discord.copy(webhookUrl = newWebhookInput.ifBlank { discord.webhookUrl })
                                 discord = resolved
                                 newWebhookInput = ""
                                 onSaveDiscord(resolved)
                             },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = HudColors.Cyan, contentColor = Color(0xFF04121A))
-                        ) { Text("SAVE", fontWeight = FontWeight.Bold) }
-                        OutlinedButton(
+                            modifier = Modifier.weight(1f)
+                        )
+                        FishyGhostPillButton(
+                            "Send Test",
                             onClick = {
-                                val resolved = discord.copy(
-                                    webhookUrl = newWebhookInput.ifBlank { discord.webhookUrl }
-                                )
+                                val resolved = discord.copy(webhookUrl = newWebhookInput.ifBlank { discord.webhookUrl })
                                 discord = resolved
                                 onSaveDiscord(resolved)
                                 onTestDiscord(resolved)
                             },
                             modifier = Modifier.weight(1f)
-                        ) { Text("SEND TEST") }
-                        OutlinedButton(
+                        )
+                        FishyGhostPillButton(
+                            "Remove",
                             onClick = {
                                 discord = discord.copy(webhookUrl = "", enabled = false)
                                 newWebhookInput = ""
                                 onSaveDiscord(discord)
-                            }
-                        ) { Text("REMOVE", color = HudColors.Crimson, fontSize = 11.sp) }
+                            },
+                            textColor = HudColors.Crimson
+                        )
                     }
                 }
             }
@@ -403,40 +383,29 @@ private fun LogsAndDiscordSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("ACTIVITY LOGS (${filtered.size}/100)", color = HudColors.Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                OutlinedButton(onClick = onClearLogs, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
-                    Text("CLEAR", fontSize = 10.sp)
-                }
+                Text("Activity Logs (${filtered.size}/100)", color = HudColors.HeadingInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                FishyGhostPillButton("Clear", onClick = onClearLogs)
             }
         }
 
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = selectedFilter == null, onClick = { selectedFilter = null }, label = { Text("ALL", fontSize = 10.sp) })
-                FilterChip(selected = selectedFilter == LogEventType.SESSION, onClick = { selectedFilter = LogEventType.SESSION }, label = { Text("SESSION", fontSize = 10.sp) })
-                FilterChip(selected = selectedFilter == LogEventType.RECOVERY, onClick = { selectedFilter = LogEventType.RECOVERY }, label = { Text("RECOVERY", fontSize = 10.sp) })
-                FilterChip(selected = selectedFilter == LogEventType.OCR, onClick = { selectedFilter = LogEventType.OCR }, label = { Text("OCR", fontSize = 10.sp) })
+                FilterChip(selected = selectedFilter == null, onClick = { selectedFilter = null }, label = { Text("All", fontSize = 11.sp) })
+                FilterChip(selected = selectedFilter == LogEventType.SESSION, onClick = { selectedFilter = LogEventType.SESSION }, label = { Text("Session", fontSize = 11.sp) })
+                FilterChip(selected = selectedFilter == LogEventType.RECOVERY, onClick = { selectedFilter = LogEventType.RECOVERY }, label = { Text("Recovery", fontSize = 11.sp) })
+                FilterChip(selected = selectedFilter == LogEventType.OCR, onClick = { selectedFilter = LogEventType.OCR }, label = { Text("OCR", fontSize = 11.sp) })
             }
         }
 
         items(filtered, key = { it.id }) { e ->
-            HudCard(
-                modifier = Modifier.fillMaxWidth(),
-                accentColor = if (e.isError) HudColors.Crimson else HudColors.BorderSubtle
-            ) {
-                Column(modifier = Modifier.padding(10.dp)) {
+            HudCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp)) {
                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            "[${e.type.label}] ${e.instanceLabel}",
-                            color = if (e.isError) HudColors.Crimson else HudColors.Cyan,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                        Text(fmt.format(Date(e.timestampMs)), color = HudColors.TextMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                        HudStatusPill("${e.type.label} · ${e.instanceLabel}", if (e.isError) HudColors.Crimson else HudColors.Emerald)
+                        Text(fmt.format(Date(e.timestampMs)), color = HudColors.TextSubtle, fontSize = 11.sp)
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(e.message, color = HudColors.TextPrimary, fontSize = 12.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(e.message, color = HudColors.HeadingInk, fontSize = 12.sp)
                 }
             }
         }

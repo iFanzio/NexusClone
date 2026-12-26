@@ -9,9 +9,13 @@ import io.nexusclone.data.NexusPrefs
 import io.nexusclone.engine.CloneEngineManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
 import java.io.File
 import java.security.SecureRandom
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
@@ -20,6 +24,34 @@ import javax.crypto.spec.SecretKeySpec
 
 object CookieSessionManager {
     private const val DEFAULT_LOCAL_KEY = "nexusclone-local-vault-v1"
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .build()
+
+    data class VerifiedRobloxUser(val userId: Long, val username: String, val displayName: String)
+
+    suspend fun verifyRobloxCookie(rawCookie: String): Result<VerifiedRobloxUser> = withContext(Dispatchers.IO) {
+        runCatching {
+            val clean = rawCookie.trim()
+            if (clean.isEmpty()) error("Cookie is empty")
+            val req = Request.Builder()
+                .url("https://users.roblox.com/v1/users/authenticated")
+                .header("Cookie", ".ROBLOSECURITY=$clean")
+                .header("Accept", "application/json")
+                .header("User-Agent", "Roblox/WinInet")
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("Invalid/expired cookie (HTTP ${resp.code})")
+                val json = JSONObject(resp.body?.string() ?: error("Empty response"))
+                VerifiedRobloxUser(
+                    userId = json.getLong("id"),
+                    username = json.getString("name"),
+                    displayName = json.optString("displayName", json.getString("name"))
+                )
+            }
+        }
+    }
 
     fun listSessions(context: Context): List<CookieSessionEntry> {
         return NexusPrefs(context).loadCookies().sortedByDescending { it.savedAtMs }

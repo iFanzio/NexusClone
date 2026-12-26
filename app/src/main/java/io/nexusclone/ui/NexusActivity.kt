@@ -12,8 +12,18 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Dashboard
@@ -21,10 +31,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -34,8 +40,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.nexusclone.controls.ControlsBridge
 import io.nexusclone.controls.WirelessAdbPairingService
@@ -70,9 +80,7 @@ class NexusActivity : ComponentActivity() {
     private val apkPickerLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) {
-            onApkPicked?.invoke(uri)
-        }
+        if (uri != null) onApkPicked?.invoke(uri)
     }
 
     private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { _, _ ->
@@ -104,6 +112,7 @@ class NexusActivity : ComponentActivity() {
                 var hideRoot by remember { mutableStateOf(bbLoader.hideRoot()) }
                 var disableFlagSecure by remember { mutableStateOf(bbLoader.disableFlagSecure()) }
                 var daemonEnabled by remember { mutableStateOf(bbLoader.daemonEnable()) }
+                var gmsEnabled by remember { mutableStateOf(CloneEngineManager.isGmsEnabledAny()) }
                 var recoveryConfig by remember { mutableStateOf(prefs.loadRecoveryConfig()) }
                 var discordConfig by remember { mutableStateOf(prefs.loadDiscordConfig()) }
 
@@ -125,6 +134,7 @@ class NexusActivity : ComponentActivity() {
                         cookies = CookieSessionManager.listSessions(this@NexusActivity)
                         backups = CloneBackupManager.listBackups(this@NexusActivity)
                         freeRamMb = CloneEngineManager.getFreeMemoryMb(this@NexusActivity)
+                        gmsEnabled = CloneEngineManager.isGmsEnabledAny()
                         isBusy = false
                     }
                 }
@@ -146,269 +156,323 @@ class NexusActivity : ComponentActivity() {
                     }
                 }
 
-                Scaffold(
-                    containerColor = HudColors.BgDeep,
-                    bottomBar = {
-                        NavigationBar(containerColor = HudColors.SurfaceCard) {
-                            val tabs = listOf(
-                                "Dashboard" to Icons.Default.Dashboard,
-                                "Sessions" to Icons.Default.Tv,
-                                "Recovery" to Icons.Default.AutoFixHigh,
-                                "Vault" to Icons.Default.Lock,
-                                "Settings" to Icons.Default.Settings
-                            )
-                            tabs.forEachIndexed { idx, (label, icon) ->
-                                NavigationBarItem(
-                                    selected = selectedTab == idx,
-                                    onClick = { selectedTab = idx },
-                                    icon = { Icon(icon, contentDescription = label) },
-                                    label = { Text(label, fontSize = 10.sp, fontFamily = FontFamily.Monospace) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = HudColors.Cyan,
-                                        selectedTextColor = HudColors.Cyan,
-                                        unselectedIconColor = HudColors.TextMuted,
-                                        unselectedTextColor = HudColors.TextMuted,
-                                        indicatorColor = HudColors.Cyan.copy(alpha = 0.16f)
+                Box(modifier = Modifier.fillMaxSize()) {
+                    when (selectedTab) {
+                        0 -> DashboardScreen(
+                            clones = clones,
+                            hostApps = hostApps,
+                            liveSessions = liveSessions,
+                            controlsMode = controlsMode,
+                            controlsDetail = controlsDetail,
+                            freeRamMb = freeRamMb,
+                            isBusy = isBusy,
+                            onRefresh = { refreshAll() },
+                            onCloneApp = { app, cover ->
+                                scope.launch {
+                                    isBusy = true
+                                    val res = CloneEngineManager.cloneInstalledApp(app.packageName, cover)
+                                    toast(
+                                        res.fold(
+                                            onSuccess = { if (cover) "Upgraded ${app.appName}" else "Cloned ${app.appName} (Slot #${it + 1})" },
+                                            onFailure = { "Clone failed: ${it.message}" }
+                                        )
                                     )
+                                    refreshAll()
+                                }
+                            },
+                            onPickApkFile = {
+                                apkPickerLauncher.launch(arrayOf("application/vnd.android.package-archive", "*/*"))
+                            },
+                            onLaunchLive = { inst ->
+                                scope.launch {
+                                    LiveDisplayManager.startSession(this@NexusActivity, inst, displayPreset)
+                                    selectedTab = 1
+                                }
+                            },
+                            onLaunchForeground = { inst ->
+                                CloneEngineManager.launchForeground(inst.packageName, inst.userId)
+                            },
+                            onStopInstance = { inst ->
+                                LiveDisplayManager.stopSession(this@NexusActivity, inst.instanceKey)
+                                toast("Stopped ${inst.displayLabel}")
+                            },
+                            onClearData = { inst ->
+                                CloneEngineManager.clearInstanceData(inst.packageName, inst.userId)
+                                toast("Cleared data for ${inst.displayLabel}")
+                            },
+                            onDeleteInstance = { inst ->
+                                LiveDisplayManager.stopSession(this@NexusActivity, inst.instanceKey)
+                                CloneEngineManager.deleteInstance(inst.packageName, inst.userId)
+                                toast("Deleted ${inst.displayLabel}")
+                                refreshAll()
+                            },
+                            onOpenControls = { selectedTab = 4 },
+                            onOpenLogs = { selectedTab = 4 },
+                            onCopyDiagnostics = { copyDiagnostics(clones.size) }
+                        )
+
+                        1 -> SessionsScreen(
+                            sessions = liveSessions,
+                            batchStatus = batchStatus,
+                            onStartAll = { LiveDisplayManager.startAllStaggered(this@NexusActivity, clones) },
+                            onRestartRunning = { LiveDisplayManager.restartRunningStaggered(this@NexusActivity, clones) },
+                            onCancelBatch = { LiveDisplayManager.cancelBatch() },
+                            onStopAll = { LiveDisplayManager.stopAllSessions(this@NexusActivity) },
+                            onStopSession = { key -> LiveDisplayManager.stopSession(this@NexusActivity, key) },
+                            onRetryPreview = { key ->
+                                scope.launch { LiveDisplayManager.retryPreview(this@NexusActivity, key) }
+                            }
+                        )
+
+                        2 -> RecoveryScreen(
+                            clones = clones,
+                            initialConfig = recoveryConfig,
+                            onSaveConfig = { updated ->
+                                recoveryConfig = updated
+                                prefs.saveRecoveryConfig(updated)
+                                toast("Saved Auto Recovery settings")
+                            }
+                        )
+
+                        3 -> VaultScreen(
+                            clones = clones,
+                            cookies = cookies,
+                            backups = backups,
+                            onSaveCookie = { lbl, key, raw, pass ->
+                                CookieSessionManager.saveCookieSession(this@NexusActivity, lbl, key, raw, pass)
+                                cookies = CookieSessionManager.listSessions(this@NexusActivity)
+                                toast("Cookie session encrypted & saved")
+                            },
+                            onApplyCookie = { entry, inst, pass, launchNow ->
+                                scope.launch {
+                                    val res = CookieSessionManager.applyCookieToInstance(
+                                        this@NexusActivity, entry, inst.packageName, inst.userId, pass
+                                    )
+                                    res.fold(
+                                        onSuccess = {
+                                            if (launchNow) {
+                                                toast("Signing '${entry.accountLabel}' into ${inst.displayLabel}...")
+                                                LiveDisplayManager.startSession(this@NexusActivity, inst, displayPreset)
+                                                selectedTab = 1
+                                            } else {
+                                                toast("Staged '${entry.accountLabel}' for ${inst.displayLabel}")
+                                            }
+                                        },
+                                        onFailure = { toast("Error: ${it.message}") }
+                                    )
+                                }
+                            },
+                            onDeleteCookie = { id ->
+                                CookieSessionManager.deleteCookieSession(this@NexusActivity, id)
+                                cookies = CookieSessionManager.listSessions(this@NexusActivity)
+                            },
+                            onCreateBackup = { selected ->
+                                scope.launch {
+                                    isBusy = true
+                                    val res = CloneBackupManager.createBackup(this@NexusActivity, selected)
+                                    toast(res.fold(onSuccess = { "Exported ${it.fileName}" }, onFailure = { "Backup failed: ${it.message}" }))
+                                    backups = CloneBackupManager.listBackups(this@NexusActivity)
+                                    isBusy = false
+                                }
+                            },
+                            onRestoreBackup = { path ->
+                                scope.launch {
+                                    isBusy = true
+                                    val res = CloneBackupManager.restoreBackup(this@NexusActivity, path)
+                                    toast(res.fold(onSuccess = { "Restored $it clone(s)" }, onFailure = { "Restore failed: ${it.message}" }))
+                                    refreshAll()
+                                }
+                            },
+                            onDeleteBackup = { path ->
+                                CloneBackupManager.deleteBackup(path)
+                                backups = CloneBackupManager.listBackups(this@NexusActivity)
+                            }
+                        )
+
+                        else -> SettingsScreen(
+                            displayPreset = displayPreset,
+                            foregroundFallback = foregroundFallback,
+                            hideRoot = hideRoot,
+                            disableFlagSecure = disableFlagSecure,
+                            daemonEnabled = daemonEnabled,
+                            gmsEnabled = gmsEnabled,
+                            controlsMode = controlsMode,
+                            controlsDetail = controlsDetail,
+                            discoveredPairingPort = pairingPort,
+                            discoveredConnectPort = connectPort,
+                            isSearchingAdb = isSearchingAdb,
+                            logs = logs,
+                            discordConfig = discordConfig,
+                            onSelectPreset = {
+                                displayPreset = it
+                                prefs.defaultDisplayPreset = it
+                            },
+                            onToggleForegroundFallback = {
+                                foregroundFallback = it
+                                prefs.preferForegroundFallback = it
+                            },
+                            onToggleHideRoot = {
+                                hideRoot = it
+                                bbLoader.invalidHideRoot(it)
+                            },
+                            onToggleDisableFlagSecure = {
+                                disableFlagSecure = it
+                                bbLoader.invalidDisableFlagSecure(it)
+                            },
+                            onToggleDaemon = {
+                                daemonEnabled = it
+                                bbLoader.invalidDaemonEnable(it)
+                            },
+                            onToggleGms = { enabled ->
+                                scope.launch {
+                                    isBusy = true
+                                    CloneEngineManager.setGmsEnabledForAllUsers(enabled)
+                                    gmsEnabled = enabled
+                                    isBusy = false
+                                    toast(if (enabled) "Google Play Services bridged" else "Google Play Services removed")
+                                }
+                            },
+                            onRequestAllFilesAccess = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                    runCatching {
+                                        startActivity(
+                                            Intent(
+                                                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                                Uri.parse("package:$packageName")
+                                            )
+                                        )
+                                    }
+                                }
+                            },
+                            onConnectShizuku = {
+                                val ok = ControlsBridge.requestShizukuPermission()
+                                toast(if (ok) "Shizuku connected!" else "Requested Shizuku permission")
+                            },
+                            onConnectRoot = {
+                                val ok = ControlsBridge.connectRoot()
+                                toast(if (ok) "Root connected!" else "Root (su) unavailable")
+                            },
+                            onStartAdbPairing = {
+                                WirelessAdbPairingService.start(this@NexusActivity)
+                                toast("Pairing discovery started — check notification")
+                            },
+                            onStopAdbPairing = {
+                                WirelessAdbPairingService.stop(this@NexusActivity)
+                            },
+                            onManualAdbConnect = { host, port ->
+                                scope.launch {
+                                    val ok = ControlsBridge.connectWirelessAdb(this@NexusActivity, host, port)
+                                    toast(if (ok) "Connected to $host:$port" else "Could not reach $host:$port")
+                                }
+                            },
+                            onOpenWirelessDebugSettings = {
+                                runCatching {
+                                    startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+                                }.onFailure {
+                                    startActivity(Intent(Settings.ACTION_SETTINGS))
+                                }
+                            },
+                            onRequestBatteryOptimization = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                    runCatching {
+                                        startActivity(
+                                            Intent(
+                                                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                                Uri.parse("package:$packageName")
+                                            )
+                                        )
+                                    }
+                                }
+                            },
+                            onSaveDiscord = { cfg ->
+                                discordConfig = cfg
+                                prefs.saveDiscordConfig(cfg)
+                                toast("Saved Discord alert settings")
+                            },
+                            onTestDiscord = { cfg ->
+                                scope.launch {
+                                    val res = DiscordAlertSender.sendTest(cfg)
+                                    toast(res.fold(onSuccess = { "Discord test sent!" }, onFailure = { "Webhook error: ${it.message}" }))
+                                }
+                            },
+                            onClearLogs = {
+                                ActivityLogStore.clear()
+                                toast("Cleared local logs")
+                            },
+                            onCopyDiagnostics = { copyDiagnostics(clones.size) },
+                            onCheckUpdates = {
+                                scope.launch {
+                                    toast("Checking GitHub releases...")
+                                    val res = GithubUpdateChecker.checkLatest()
+                                    res.fold(
+                                        onSuccess = { info ->
+                                            if (info.hasUpdate) {
+                                                toast("Update ${info.latestTag} found — opening download")
+                                                GithubUpdateChecker.openDownloadUrl(
+                                                    this@NexusActivity,
+                                                    info.apkDownloadUrl ?: info.releaseUrl
+                                                )
+                                            } else {
+                                                toast("Up to date (${info.latestTag})")
+                                            }
+                                        },
+                                        onFailure = { err ->
+                                            toast("Update check failed: ${err.message}")
+                                        }
+                                    )
+                                }
+                            }
+                        )
+                    }
+
+                    // Floating Frosted Full-Pill Navigation Bar (inspired by fishyhub.online/games .nav-pill)
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xE8E2E6EC))
+                            .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(50))
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val tabs = listOf(
+                            "Clones" to Icons.Default.Dashboard,
+                            "Live" to Icons.Default.Tv,
+                            "Recovery" to Icons.Default.AutoFixHigh,
+                            "Vault" to Icons.Default.Lock,
+                            "Settings" to Icons.Default.Settings
+                        )
+                        tabs.forEachIndexed { idx, (label, icon) ->
+                            val selected = selectedTab == idx
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (selected) Color(0xF5FFFFFF) else Color.Transparent)
+                                    .then(
+                                        if (selected) Modifier.border(1.dp, Color(0x1A0F1B2D), RoundedCornerShape(50))
+                                        else Modifier
+                                    )
+                                    .clickable { selectedTab = idx }
+                                    .padding(vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    icon,
+                                    contentDescription = label,
+                                    tint = if (selected) HudColors.HeadingInk else HudColors.TextSubtle,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Text(
+                                    label,
+                                    color = if (selected) HudColors.HeadingInk else HudColors.TextSubtle,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                 )
                             }
-                        }
-                    }
-                ) { innerPadding ->
-                    Box(modifier = Modifier.padding(innerPadding)) {
-                        when (selectedTab) {
-                            0 -> DashboardScreen(
-                                clones = clones,
-                                hostApps = hostApps,
-                                liveSessions = liveSessions,
-                                controlsMode = controlsMode,
-                                controlsDetail = controlsDetail,
-                                freeRamMb = freeRamMb,
-                                isBusy = isBusy,
-                                onRefresh = { refreshAll() },
-                                onCloneApp = { app, cover ->
-                                    scope.launch {
-                                        isBusy = true
-                                        val res = CloneEngineManager.cloneInstalledApp(app.packageName, cover)
-                                        toast(
-                                            res.fold(
-                                                onSuccess = { if (cover) "Upgraded ${app.appName}" else "Cloned ${app.appName} (Slot #${it + 1})" },
-                                                onFailure = { "Clone failed: ${it.message}" }
-                                            )
-                                        )
-                                        refreshAll()
-                                    }
-                                },
-                                onPickApkFile = {
-                                    apkPickerLauncher.launch(arrayOf("application/vnd.android.package-archive", "*/*"))
-                                },
-                                onLaunchLive = { inst ->
-                                    scope.launch {
-                                        LiveDisplayManager.startSession(this@NexusActivity, inst, displayPreset)
-                                        selectedTab = 1
-                                    }
-                                },
-                                onLaunchForeground = { inst ->
-                                    CloneEngineManager.launchForeground(inst.packageName, inst.userId)
-                                },
-                                onStopInstance = { inst ->
-                                    LiveDisplayManager.stopSession(this@NexusActivity, inst.instanceKey)
-                                    toast("Stopped ${inst.displayLabel}")
-                                },
-                                onClearData = { inst ->
-                                    CloneEngineManager.clearInstanceData(inst.packageName, inst.userId)
-                                    toast("Cleared data for ${inst.displayLabel}")
-                                },
-                                onDeleteInstance = { inst ->
-                                    LiveDisplayManager.stopSession(this@NexusActivity, inst.instanceKey)
-                                    CloneEngineManager.deleteInstance(inst.packageName, inst.userId)
-                                    toast("Deleted ${inst.displayLabel}")
-                                    refreshAll()
-                                },
-                                onOpenControls = { selectedTab = 4 },
-                                onOpenLogs = { selectedTab = 4 },
-                                onCopyDiagnostics = { copyDiagnostics(clones.size) }
-                            )
-
-                            1 -> SessionsScreen(
-                                sessions = liveSessions,
-                                batchStatus = batchStatus,
-                                onStartAll = { LiveDisplayManager.startAllStaggered(this@NexusActivity, clones) },
-                                onRestartRunning = { LiveDisplayManager.restartRunningStaggered(this@NexusActivity, clones) },
-                                onCancelBatch = { LiveDisplayManager.cancelBatch() },
-                                onStopAll = { LiveDisplayManager.stopAllSessions(this@NexusActivity) },
-                                onStopSession = { key -> LiveDisplayManager.stopSession(this@NexusActivity, key) },
-                                onRetryPreview = { key ->
-                                    scope.launch { LiveDisplayManager.retryPreview(this@NexusActivity, key) }
-                                }
-                            )
-
-                            2 -> RecoveryScreen(
-                                clones = clones,
-                                initialConfig = recoveryConfig,
-                                onSaveConfig = { updated ->
-                                    recoveryConfig = updated
-                                    prefs.saveRecoveryConfig(updated)
-                                    toast("Saved Auto Recovery settings")
-                                }
-                            )
-
-                            3 -> VaultScreen(
-                                clones = clones,
-                                cookies = cookies,
-                                backups = backups,
-                                onSaveCookie = { lbl, key, raw, pass ->
-                                    CookieSessionManager.saveCookieSession(this@NexusActivity, lbl, key, raw, pass)
-                                    cookies = CookieSessionManager.listSessions(this@NexusActivity)
-                                    toast("Cookie session encrypted & saved")
-                                },
-                                onApplyCookie = { entry, inst, pass ->
-                                    scope.launch {
-                                        val res = CookieSessionManager.applyCookieToInstance(
-                                            this@NexusActivity, entry, inst.packageName, inst.userId, pass
-                                        )
-                                        toast(res.fold(onSuccess = { "Applied cookie to ${inst.displayLabel}" }, onFailure = { "Error: ${it.message}" }))
-                                    }
-                                },
-                                onDeleteCookie = { id ->
-                                    CookieSessionManager.deleteCookieSession(this@NexusActivity, id)
-                                    cookies = CookieSessionManager.listSessions(this@NexusActivity)
-                                },
-                                onCreateBackup = { selected ->
-                                    scope.launch {
-                                        isBusy = true
-                                        val res = CloneBackupManager.createBackup(this@NexusActivity, selected)
-                                        toast(res.fold(onSuccess = { "Exported ${it.fileName}" }, onFailure = { "Backup failed: ${it.message}" }))
-                                        backups = CloneBackupManager.listBackups(this@NexusActivity)
-                                        isBusy = false
-                                    }
-                                },
-                                onRestoreBackup = { path ->
-                                    scope.launch {
-                                        isBusy = true
-                                        val res = CloneBackupManager.restoreBackup(this@NexusActivity, path)
-                                        toast(res.fold(onSuccess = { "Restored $it clone(s)" }, onFailure = { "Restore failed: ${it.message}" }))
-                                        refreshAll()
-                                    }
-                                },
-                                onDeleteBackup = { path ->
-                                    CloneBackupManager.deleteBackup(path)
-                                    backups = CloneBackupManager.listBackups(this@NexusActivity)
-                                }
-                            )
-
-                            else -> SettingsScreen(
-                                displayPreset = displayPreset,
-                                foregroundFallback = foregroundFallback,
-                                hideRoot = hideRoot,
-                                disableFlagSecure = disableFlagSecure,
-                                daemonEnabled = daemonEnabled,
-                                controlsMode = controlsMode,
-                                controlsDetail = controlsDetail,
-                                discoveredPairingPort = pairingPort,
-                                discoveredConnectPort = connectPort,
-                                isSearchingAdb = isSearchingAdb,
-                                logs = logs,
-                                discordConfig = discordConfig,
-                                onSelectPreset = {
-                                    displayPreset = it
-                                    prefs.defaultDisplayPreset = it
-                                },
-                                onToggleForegroundFallback = {
-                                    foregroundFallback = it
-                                    prefs.preferForegroundFallback = it
-                                },
-                                onToggleHideRoot = {
-                                    hideRoot = it
-                                    bbLoader.invalidHideRoot(it)
-                                },
-                                onToggleDisableFlagSecure = {
-                                    disableFlagSecure = it
-                                    bbLoader.invalidDisableFlagSecure(it)
-                                },
-                                onToggleDaemon = {
-                                    daemonEnabled = it
-                                    bbLoader.invalidDaemonEnable(it)
-                                },
-                                onConnectShizuku = {
-                                    val ok = ControlsBridge.requestShizukuPermission()
-                                    toast(if (ok) "Shizuku connected!" else "Requested Shizuku permission (ensure Shizuku is running)")
-                                },
-                                onConnectRoot = {
-                                    val ok = ControlsBridge.connectRoot()
-                                    toast(if (ok) "Root connected!" else "Root (su) unavailable")
-                                },
-                                onStartAdbPairing = {
-                                    WirelessAdbPairingService.start(this@NexusActivity)
-                                    toast("Pairing discovery started — check notification")
-                                },
-                                onStopAdbPairing = {
-                                    WirelessAdbPairingService.stop(this@NexusActivity)
-                                },
-                                onManualAdbConnect = { host, port ->
-                                    scope.launch {
-                                        val ok = ControlsBridge.connectWirelessAdb(this@NexusActivity, host, port)
-                                        toast(if (ok) "Connected to $host:$port" else "Could not reach $host:$port")
-                                    }
-                                },
-                                onOpenWirelessDebugSettings = {
-                                    runCatching {
-                                        startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
-                                    }.onFailure {
-                                        startActivity(Intent(Settings.ACTION_SETTINGS))
-                                    }
-                                },
-                                onRequestBatteryOptimization = {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                                        runCatching {
-                                            startActivity(
-                                                Intent(
-                                                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                                                    Uri.parse("package:$packageName")
-                                                )
-                                            )
-                                        }
-                                    }
-                                },
-                                onSaveDiscord = { cfg ->
-                                    discordConfig = cfg
-                                    prefs.saveDiscordConfig(cfg)
-                                    toast("Saved Discord alert settings")
-                                },
-                                onTestDiscord = { cfg ->
-                                    scope.launch {
-                                        val res = DiscordAlertSender.sendTest(cfg)
-                                        toast(res.fold(onSuccess = { "Discord test sent!" }, onFailure = { "Webhook error: ${it.message}" }))
-                                    }
-                                },
-                                onClearLogs = {
-                                    ActivityLogStore.clear()
-                                    toast("Cleared local logs")
-                                },
-                                onCopyDiagnostics = { copyDiagnostics(clones.size) },
-                                onCheckUpdates = {
-                                    scope.launch {
-                                        toast("Checking GitHub releases...")
-                                        val res = GithubUpdateChecker.checkLatest()
-                                        res.fold(
-                                            onSuccess = { info ->
-                                                if (info.hasUpdate) {
-                                                    toast("Update ${info.latestTag} found — opening download")
-                                                    GithubUpdateChecker.openDownloadUrl(
-                                                        this@NexusActivity,
-                                                        info.apkDownloadUrl ?: info.releaseUrl
-                                                    )
-                                                } else {
-                                                    toast("Up to date (${info.latestTag})")
-                                                }
-                                            },
-                                            onFailure = { err ->
-                                                toast("Update check failed: ${err.message}")
-                                            }
-                                        )
-                                    }
-                                }
-                            )
                         }
                     }
                 }

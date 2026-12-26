@@ -41,6 +41,7 @@ object LiveDisplayManager {
     )
 
     private val holders = ConcurrentHashMap<String, ActiveHolder>()
+    private val autoClickJobs = ConcurrentHashMap<String, Job>()
     private val _sessions = MutableStateFlow<Map<String, LiveSessionState>>(emptyMap())
     val sessions: StateFlow<Map<String, LiveSessionState>> = _sessions.asStateFlow()
 
@@ -175,16 +176,29 @@ object LiveDisplayManager {
         )
 
         LiveSessionService.ensureRunning(context)
-        val launched = ControlsBridge.launchGatewayOnDisplay(
-            hostPackage = context.packageName,
-            displayId = displayId,
-            targetPkg = instance.packageName,
+        // Launch directly onto the VirtualDisplay via BActivityManager (with setLaunchDisplayId)
+        // and also trigger the ControlsBridge gateway so Android marks the VirtualDisplay active.
+        val directLaunched = CloneEngineManager.launchOnDisplay(
+            packageName = instance.packageName,
             userId = instance.userId,
-            deepLink = deepLink
+            displayId = displayId,
+            deepLinkUri = deepLink
         )
+        val gatewayLaunched = if (!directLaunched) {
+            ControlsBridge.launchGatewayOnDisplay(
+                hostPackage = context.packageName,
+                displayId = displayId,
+                targetPkg = instance.packageName,
+                userId = instance.userId,
+                deepLink = deepLink
+            )
+        } else {
+            true
+        }
+        val launched = directLaunched || gatewayLaunched
         ActivityLogStore.log(
             LogEventType.SESSION,
-            if (launched) "Started live session on Display #$displayId" else "Gateway launch returned non-zero on Display #$displayId",
+            if (launched) "Started live session on Display #$displayId" else "Launch failed on Display #$displayId",
             key,
             instance.displayLabel,
             isError = !launched
@@ -193,6 +207,7 @@ object LiveDisplayManager {
     }
 
     fun stopSession(context: Context, instanceKey: String) {
+        stopAutoClick(instanceKey)
         val state = _sessions.value[instanceKey]
         releaseDisplayOnly(instanceKey)
         if (state != null) {
@@ -286,6 +301,63 @@ object LiveDisplayManager {
         val cur = _sessions.value[instanceKey] ?: return
         if (cur.displayId < 0) return
         scope.launch { ControlsBridge.injectKeyEvent(cur.displayId, KeyEvent.KEYCODE_DEL) }
+    }
+
+    // --- Built-in Per-Session Auto Clicker ---
+    fun setAutoClickTarget(instanceKey: String, normX: Float, normY: Float) {
+        val cur = _sessions.value[instanceKey] ?: return
+        updateSession(
+            cur.copy(
+                autoClickX = normX.coerceIn(0.02f, 0.98f),
+                autoClickY = normY.coerceIn(0.02f, 0.98f)
+            )
+        )
+    }
+
+    fun setAutoClickInterval(instanceKey: String, intervalMs: Long) {
+        val cur = _sessions.value[instanceKey] ?: return
+        updateSession(cur.copy(autoClickIntervalMs = intervalMs.coerceIn(100L, 600_000L)))
+    }
+
+    fun toggleAutoClick(instanceKey: String) {
+        val cur = _sessions.value[instanceKey] ?: return
+        if (cur.autoClickEnabled) {
+            stopAutoClick(instanceKey)
+        } else {
+            startAutoClick(instanceKey)
+        }
+    }
+
+    fun startAutoClick(instanceKey: String) {
+        val cur = _sessions.value[instanceKey] ?: return
+        if (cur.displayId < 0) return
+        autoClickJobs.remove(instanceKey)?.cancel()
+        updateSession(cur.copy(autoClickEnabled = true))
+        ActivityLogStore.log(
+            LogEventType.SESSION,
+            "Auto Clicker started (${cur.autoClickIntervalMs}ms interval)",
+            instanceKey,
+            cur.label
+        )
+        autoClickJobs[instanceKey] = scope.launch {
+            while (isActive) {
+                val latest = _sessions.value[instanceKey] ?: break
+                if (!latest.autoClickEnabled || latest.displayId < 0) break
+                val w = if (latest.isLandscape) latest.preset.height else latest.preset.width
+                val h = if (latest.isLandscape) latest.preset.width else latest.preset.height
+                ControlsBridge.injectTap(latest.displayId, latest.autoClickX * w, latest.autoClickY * h)
+                delay(latest.autoClickIntervalMs.coerceAtLeast(100L))
+            }
+        }
+    }
+
+    fun stopAutoClick(instanceKey: String) {
+        autoClickJobs.remove(instanceKey)?.cancel()
+        val cur = _sessions.value[instanceKey] ?: return
+        if (cur.autoClickEnabled) {
+            updateSession(cur.copy(autoClickEnabled = false))
+            ActivityLogStore.log(LogEventType.SESSION, "Auto Clicker stopped", instanceKey, cur.label)
+        }
     }
 
     fun startAllStaggered(context: Context, instances: List<CloneInstance>) {

@@ -68,7 +68,11 @@ data class LiveSessionState(
     val lastFrameHash: Long = 0L,
     val lastFrameChangeMs: Long = System.currentTimeMillis(),
     val statusText: String = "LIVE",
-    val lastOcrText: String = ""
+    val lastOcrText: String = "",
+    val autoClickEnabled: Boolean = false,
+    val autoClickX: Float = 0.5f,
+    val autoClickY: Float = 0.5f,
+    val autoClickIntervalMs: Long = 1000L
 )
 
 data class RecoveryTarget(

@@ -171,6 +171,18 @@ public class BNotificationManagerService extends IBNotificationManagerService.St
         ProcessRecord processByPid = BProcessManagerService.get().findProcessByPid(Binder.getCallingPid());
         if (processByPid == null)
             return;
+        // Suppress annoying Google Play Services missing/update notifications from sandboxed clones
+        if (id == 10436 || id == 39789 || "GooglePlayServicesUtil".equals(tag)) {
+            return;
+        }
+        if (notification != null && notification.extras != null) {
+            CharSequence title = notification.extras.getCharSequence(Notification.EXTRA_TITLE);
+            CharSequence text = notification.extras.getCharSequence(Notification.EXTRA_TEXT);
+            String combined = ((title != null ? title.toString() : "") + " " + (text != null ? text.toString() : "")).toLowerCase();
+            if (combined.contains("google play services") || combined.contains("get google play")) {
+                return;
+            }
+        }
         int notificationId = getNotificationId(userId, id, processByPid.getPackageName());
 
         if (BuildCompat.isOreo()) {

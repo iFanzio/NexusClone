@@ -171,6 +171,28 @@ class BlackBoxLoader {
                                                 "afterApplicationOnCreate: pkg $packageName, processName $processName"
                                         )
                                         RockerManager.init(application, userId)
+                                        // Auto-inject staged .ROBLOSECURITY cookie into the clone's CookieManager on launch
+                                        if (application != null) {
+                                            try {
+                                                val staged = File(application.filesDir, "nexus_cookies/roblosecurity.cookie")
+                                                if (staged.exists() && staged.isFile) {
+                                                    val rawCookie = staged.readText().trim()
+                                                    if (rawCookie.isNotEmpty()) {
+                                                        val cm = android.webkit.CookieManager.getInstance()
+                                                        cm.setAcceptCookie(true)
+                                                        val cookieStr = ".ROBLOSECURITY=$rawCookie; Domain=.roblox.com; Path=/; Secure; HttpOnly"
+                                                        cm.setCookie("https://.roblox.com", cookieStr)
+                                                        cm.setCookie("https://www.roblox.com", cookieStr)
+                                                        cm.setCookie("https://apis.roblox.com", cookieStr)
+                                                        cm.flush()
+                                                        staged.delete()
+                                                        Log.i(TAG, "Injected staged .ROBLOSECURITY cookie for $packageName (user $userId)")
+                                                    }
+                                                }
+                                            } catch (ce: Exception) {
+                                                Log.e(TAG, "Cookie auto-injection error: ${ce.message}")
+                                            }
+                                        }
                                     } catch (e: Exception) {
                                         Log.e(
                                                 TAG,
