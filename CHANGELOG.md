@@ -2,6 +2,15 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v2.1.0] - 2026-12-27
+
+### Consistent UI/UX Overhaul & Slimmer APK
+- **Unified Crisp Geometry (No Weird Pills):** Replaced oversized oval pills across every screen with consistent `10dp` rounded-rectangle buttons, segmented controls, and `14dp` cards.
+- **Sessions Layout Swap (Midnight-Inspired):** Moved **Restart**, **Stop**, and **Start All** cleanly into the top-right header bar, placed the **CPU / RAM / Live** usage card directly beneath, and positioned the full-width **`Compact` | `Detailed`** segmented switcher right above your live cards.
+- **Settings Grouped List + Full-Width Sub-Pages:** Replaced the cramped portrait sidebar with a flagship iOS/Linear-style grouped list (**`GAMEPLAY`** · **`INTERFACE`** · **`SYSTEM`**) that drills into clean, full-width settings pages with a `← Back` bar.
+- **Docked Edge-to-Edge Bottom Bar:** Replaced the floating bottom pill dock with a clean docked translucent bar so cards are never overlapped.
+- **Much Smaller APK (R8 Shrinking + Removed ML Kit):** Enabled `minifyEnabled true` & `shrinkResources true` with safe BlackBox/Shizuku/TouchInjector keep rules and removed the heavy ~20 MB ML Kit OCR dependency in favor of lightweight **Roblox Log State Detection**.
+
 ## [v2.0.1] - 2026-12-27
 
 ### UI Polish & Bug Fixes

@@ -138,7 +138,7 @@ class NexusActivity : ComponentActivity() {
                 var selectedTab by remember { mutableIntStateOf(1) } // Start on Library when idle
                 var libraryInitialSubTab by remember { mutableIntStateOf(0) }
                 var libraryInitialCloneKey by remember { mutableStateOf<String?>(null) }
-                var settingsInitialSection by remember { mutableIntStateOf(0) }
+                var settingsInitialSection by remember { mutableIntStateOf(-1) }
                 var isFullScreenSession by remember { mutableStateOf(false) }
 
                 var clones by remember { mutableStateOf<List<CloneInstance>>(emptyList()) }
@@ -595,7 +595,10 @@ class NexusActivity : ComponentActivity() {
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                                 SidebarNavItem("Accounts", Icons.Default.Person, selectedTab == 2) { selectedTab = 2 }
-                                SidebarNavItem("Settings", Icons.Default.Settings, selectedTab == 3) { selectedTab = 3 }
+                                SidebarNavItem("Settings", Icons.Default.Settings, selectedTab == 3) {
+                                    settingsInitialSection = -1
+                                    selectedTab = 3
+                                }
                             }
 
                             // Pinned Live RAM & CPU Footer in Sidebar
@@ -634,20 +637,17 @@ class NexusActivity : ComponentActivity() {
                         mainContent(Modifier.weight(1f).fillMaxHeight())
                     }
                 } else {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        mainContent(Modifier.fillMaxSize())
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        mainContent(Modifier.weight(1f).fillMaxWidth())
 
-                        // Portrait Floating 4-Tab Bottom Dock
+                        // Clean Docked Edge-to-Edge Bottom Navigation Bar (no floating pill overlap!)
                         if (!isFullScreenSession) {
+                            HorizontalDivider(color = HudColors.tokens.cardBorder)
                             Row(
                                 modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(horizontal = 16.dp, vertical = 14.dp)
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(999.dp))
                                     .background(HudColors.NavBg)
-                                    .border(1.dp, HudColors.tokens.cardBorder, RoundedCornerShape(999.dp))
-                                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -656,10 +656,13 @@ class NexusActivity : ComponentActivity() {
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(999.dp))
+                                            .clip(RoundedCornerShape(10.dp))
                                             .background(if (selected) HudColors.NavPillActive else Color.Transparent)
-                                            .clickable { selectedTab = idx }
-                                            .padding(vertical = 7.dp),
+                                            .clickable {
+                                                if (idx == 3) settingsInitialSection = -1
+                                                selectedTab = idx
+                                            }
+                                            .padding(vertical = 6.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {

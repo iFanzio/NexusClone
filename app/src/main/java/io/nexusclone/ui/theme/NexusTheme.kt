@@ -282,7 +282,7 @@ fun HudCard(
     accentColor: Color = HudColors.BorderSubtle,
     content: @Composable () -> Unit
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(14.dp)
     Box(
         modifier = modifier
             .clip(shape)
@@ -309,7 +309,7 @@ fun FishyPrimaryPillButton(
     enabled: Boolean = true,
     leadingIcon: (@Composable () -> Unit)? = null
 ) {
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(10.dp)
     Box(
         modifier = modifier
             .clip(shape)
@@ -322,9 +322,9 @@ fun FishyPrimaryPillButton(
                     }
                 )
             )
-            .border(1.dp, Color(0x38FFFFFF), shape)
+            .border(1.dp, Color(0x30FFFFFF), shape)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -355,7 +355,7 @@ fun FishyGhostPillButton(
     textColor: Color = HudColors.tokens.ghostText,
     leadingIcon: (@Composable () -> Unit)? = null
 ) {
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(10.dp)
     Surface(
         onClick = onClick,
         modifier = modifier,
@@ -364,7 +364,7 @@ fun FishyGhostPillButton(
         border = BorderStroke(1.dp, HudColors.tokens.ghostBorder)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {

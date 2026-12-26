@@ -129,15 +129,15 @@ fun LibraryScreen(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            // Clean Header (no clutter subtitle)
+            // Clean Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Library", color = HudColors.HeadingInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text("Library", color = HudColors.HeadingInk, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = HudColors.tokens.ghostBg,
                     border = BorderStroke(1.dp, HudColors.tokens.cardBorder),
                     modifier = Modifier.clickable(onClick = onOpenControlsSetup)
@@ -155,23 +155,47 @@ fun LibraryScreen(
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
-            // 3-Pill Sub-Nav: Clones | Files | Backups (short labels, zero truncation)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            // Consistent Crisp Segmented Sub-Nav: Clones | Files | Backups
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = HudColors.tokens.ghostBg,
+                border = BorderStroke(1.dp, HudColors.tokens.cardBorder),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                listOf("Clones", "Files", "Backups").forEachIndexed { idx, label ->
-                    if (subTab == idx) {
-                        FishyPrimaryPillButton(label, onClick = { subTab = idx }, modifier = Modifier.weight(1f))
-                    } else {
-                        FishyGhostPillButton(label, onClick = { subTab = idx }, modifier = Modifier.weight(1f))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf("Clones", "Files", "Backups").forEachIndexed { idx, label ->
+                        val selected = subTab == idx
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected) HudColors.tokens.btnMid else Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { subTab = idx }
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    label,
+                                    color = if (selected) Color.White else HudColors.TextMuted,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
             when (subTab) {
                 0 -> {

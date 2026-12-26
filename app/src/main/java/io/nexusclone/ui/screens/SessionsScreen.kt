@@ -154,7 +154,7 @@ fun SessionsScreen(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            // Top Header: Clean Title + Compact / Detailed 2-Mode Switcher
+            // Top Header (Midnight-inspired): Sessions on left | Restart, Stop & Start All on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -163,44 +163,60 @@ fun SessionsScreen(
                 Text(
                     "Sessions",
                     color = HudColors.HeadingInk,
-                    fontSize = 24.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.Bold
                 )
 
-                // 2-Mode Segmented Pill: Compact | Detailed
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = HudColors.tokens.ghostBg,
-                    border = BorderStroke(1.dp, HudColors.tokens.cardBorder)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = HudColors.tokens.ghostBg,
+                        border = BorderStroke(1.dp, HudColors.tokens.cardBorder),
+                        modifier = Modifier.size(36.dp)
                     ) {
-                        ModePill("Compact", selected = !isDetailedMode) { onSetDetailedMode(false) }
-                        ModePill("Detailed", selected = isDetailedMode) { onSetDetailedMode(true) }
+                        IconButton(onClick = onRestartRunning) {
+                            Icon(Icons.Default.RestartAlt, "Restart All", tint = HudColors.tokens.ghostText, modifier = Modifier.size(18.dp))
+                        }
                     }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = HudColors.tokens.ghostBg,
+                        border = BorderStroke(1.dp, HudColors.tokens.cardBorder),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        IconButton(onClick = onStopAll) {
+                            Icon(Icons.Default.Stop, "Stop All", tint = HudColors.Crimson, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    FishyPrimaryPillButton(
+                        text = "Start All",
+                        onClick = onStartAll,
+                        leadingIcon = { Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(15.dp)) }
+                    )
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
-            // Clean System Usage Card (restored from v1.1)
+            // Clean 3-Column Usage Card
             HudCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column {
                         Text("CPU", color = HudColors.TextSubtle, fontSize = 10.sp, fontWeight = FontWeight.Medium)
-                        Text("${telemetry.cpuPercent}%", color = HudColors.HeadingInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("${telemetry.cpuPercent}%", color = HudColors.HeadingInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         Text("${telemetry.cpuCores} cores", color = HudColors.TextMuted, fontSize = 10.sp)
                     }
                     Column {
                         Text("RAM", color = HudColors.TextSubtle, fontSize = 10.sp, fontWeight = FontWeight.Medium)
-                        Text("${telemetry.ramPercent}%", color = HudColors.HeadingInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("${telemetry.ramPercent}%", color = HudColors.HeadingInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         Text(
                             String.format(Locale.US, "%.1f/%.1f GB", telemetry.usedRamGb, telemetry.totalRamGb),
                             color = HudColors.TextMuted,
@@ -209,7 +225,7 @@ fun SessionsScreen(
                     }
                     Column {
                         Text("Live", color = HudColors.TextSubtle, fontSize = 10.sp, fontWeight = FontWeight.Medium)
-                        Text("${sessions.size} active", color = HudColors.HeadingInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("${sessions.size} active", color = HudColors.HeadingInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         Text("Up ${SystemTelemetry.formatDuration(telemetry.uptimeMs)}", color = HudColors.TextMuted, fontSize = 10.sp)
                     }
                 }
@@ -217,37 +233,21 @@ fun SessionsScreen(
 
             Spacer(Modifier.height(10.dp))
 
-            // Minimalistic Action Row: Big Start All + Icon-only Restart & Stop
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            // Crisp Segmented View Switcher: Compact | Detailed (below header & usage)
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = HudColors.tokens.ghostBg,
+                border = BorderStroke(1.dp, HudColors.tokens.cardBorder),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                FishyPrimaryPillButton(
-                    text = "Start All",
-                    onClick = onStartAll,
-                    modifier = Modifier.weight(1f),
-                    leadingIcon = { Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
-                )
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = HudColors.tokens.ghostBg,
-                    border = BorderStroke(1.dp, HudColors.tokens.cardBorder),
-                    modifier = Modifier.size(40.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    IconButton(onClick = onRestartRunning) {
-                        Icon(Icons.Default.RestartAlt, "Restart All", tint = HudColors.tokens.ghostText, modifier = Modifier.size(18.dp))
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = HudColors.tokens.ghostBg,
-                    border = BorderStroke(1.dp, HudColors.tokens.cardBorder),
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    IconButton(onClick = onStopAll) {
-                        Icon(Icons.Default.Stop, "Stop All", tint = HudColors.Crimson, modifier = Modifier.size(18.dp))
-                    }
+                    ModePill("Compact", selected = !isDetailedMode, modifier = Modifier.weight(1f)) { onSetDetailedMode(false) }
+                    ModePill("Detailed", selected = isDetailedMode, modifier = Modifier.weight(1f)) { onSetDetailedMode(true) }
                 }
             }
 
@@ -357,19 +357,23 @@ private fun statusPillColor(status: InstanceStatus): Color = when (status) {
 }
 
 @Composable
-private fun ModePill(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun ModePill(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(999.dp),
+        shape = RoundedCornerShape(8.dp),
         color = if (selected) HudColors.tokens.btnMid else Color.Transparent,
-        modifier = Modifier.clickable(onClick = onClick)
+        modifier = modifier.clickable(onClick = onClick)
     ) {
-        Text(
-            text = label,
-            color = if (selected) Color.White else HudColors.TextMuted,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-        )
+        Box(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                color = if (selected) Color.White else HudColors.TextMuted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     }
 }
 

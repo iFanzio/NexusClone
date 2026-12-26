@@ -23,10 +23,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -111,111 +123,179 @@ fun SettingsScreen(
     onCopyDiagnostics: () -> Unit,
     onCheckUpdates: () -> Unit
 ) {
-    var section by remember(initialSection) { mutableIntStateOf(initialSection) } // 0=Automation, 1=Webhooks, 2=Appearance, 3=Engine, 4=Controls, 5=System
-    val isWide = LocalConfiguration.current.screenWidthDp >= 600
-    val sidebarWidth = if (isWide) 156.dp else 110.dp
+    // null = grouped Settings index; 0..5 = full-width drill-down sub-page
+    var activePage by remember(initialSection) {
+        mutableStateOf(if (initialSection >= 0) initialSection else null)
+    }
+
+    val pageTitle = when (activePage) {
+        0 -> "Auto-Rejoin"
+        1 -> "Webhooks"
+        2 -> "Appearance"
+        3 -> "Engine & Display"
+        4 -> "Controls Bridge"
+        5 -> "Logs & Updates"
+        else -> "Settings"
+    }
 
     FishyBackground {
-        Row(modifier = Modifier.fillMaxSize()) {
-            // Classified Settings Sidebar (works in both Portrait & Landscape!)
-            Column(
-                modifier = Modifier
-                    .width(sidebarWidth)
-                    .fillMaxHeight()
-                    .background(HudColors.NavBg)
-                    .border(1.dp, HudColors.tokens.cardBorder)
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 104.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            if (activePage == null) {
                 Text(
                     "Settings",
                     color = HudColors.HeadingInk,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold
                 )
+                Spacer(Modifier.height(12.dp))
 
-                Spacer(Modifier.height(4.dp))
-                SettingsCategoryHeader("GAMEPLAY")
-                SettingsSidebarItem("Auto-Rejoin", section == 0) { section = 0 }
-                SettingsSidebarItem("Webhooks", section == 1) { section = 1 }
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    item {
+                        SettingsGroupCard(title = "GAMEPLAY") {
+                            SettingsListRow(
+                                icon = Icons.Default.AutoFixHigh,
+                                title = "Auto-Rejoin",
+                                value = buildString {
+                                    append(if (recoveryConfig.masterEnabled) "On" else "Off")
+                                    if (recoveryConfig.preferLowPlayerPublicServers) append(" · Small Servers")
+                                },
+                                onClick = { activePage = 0 }
+                            )
+                            HorizontalDivider(color = HudColors.tokens.cardBorder)
+                            SettingsListRow(
+                                icon = Icons.Default.Notifications,
+                                title = "Webhooks",
+                                value = if (discordConfig.enabled) {
+                                    if (discordConfig.reportIntervalMinutes > 0) "Every ${discordConfig.reportIntervalMinutes}m" else "Alerts Only"
+                                } else "Off",
+                                onClick = { activePage = 1 }
+                            )
+                        }
+                    }
 
-                Spacer(Modifier.height(8.dp))
-                SettingsCategoryHeader("INTERFACE")
-                SettingsSidebarItem("Appearance", section == 2) { section = 2 }
+                    item {
+                        SettingsGroupCard(title = "INTERFACE") {
+                            SettingsListRow(
+                                icon = Icons.Default.Palette,
+                                title = "Appearance",
+                                value = "${themeMode.label} · ${themePalette.label}",
+                                onClick = { activePage = 2 }
+                            )
+                        }
+                    }
 
-                Spacer(Modifier.height(8.dp))
-                SettingsCategoryHeader("SYSTEM")
-                SettingsSidebarItem("Engine", section == 3) { section = 3 }
-                SettingsSidebarItem("Controls", section == 4) { section = 4 }
-                SettingsSidebarItem("Logs & Info", section == 5) { section = 5 }
-            }
+                    item {
+                        SettingsGroupCard(title = "SYSTEM") {
+                            SettingsListRow(
+                                icon = Icons.Default.Memory,
+                                title = "Engine & Display",
+                                value = displayPreset.label.substringBefore(" ·"),
+                                onClick = { activePage = 3 }
+                            )
+                            HorizontalDivider(color = HudColors.tokens.cardBorder)
+                            SettingsListRow(
+                                icon = Icons.Default.Tune,
+                                title = "Controls Bridge",
+                                value = controlsMode.label,
+                                valueColor = if (controlsMode == ControlsMode.NONE) HudColors.Crimson else HudColors.Emerald,
+                                onClick = { activePage = 4 }
+                            )
+                            HorizontalDivider(color = HudColors.tokens.cardBorder)
+                            SettingsListRow(
+                                icon = Icons.Default.Terminal,
+                                title = "Logs & Updates",
+                                value = "v${top.niunaijun.blackboxa.BuildConfig.VERSION_NAME}",
+                                onClick = { activePage = 5 }
+                            )
+                        }
+                    }
+                }
+            } else {
+                // Full-width Drill-Down Sub-Page with crisp Back Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    IconButton(onClick = { activePage = null }, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Default.ArrowBack, "Back", tint = HudColors.HeadingInk, modifier = Modifier.size(20.dp))
+                    }
+                    Text(
+                        pageTitle,
+                        color = HudColors.HeadingInk,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
 
-            // Right Settings Content Area
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .padding(horizontal = 12.dp, vertical = 14.dp)
-            ) {
-                when (section) {
-                    0 -> AutomationSettingsSection(
-                        clones = clones,
-                        initialConfig = recoveryConfig,
-                        onSaveConfig = onSaveRecovery,
-                        onJoinAllRunningNow = onJoinAllRunningNow
-                    )
-                    1 -> WebhooksSettingsSection(
-                        initialDiscord = discordConfig,
-                        onSaveDiscord = onSaveDiscord,
-                        onSendDiscordReport = onSendDiscordReport
-                    )
-                    2 -> AppearanceSection(
-                        themeMode = themeMode,
-                        themePalette = themePalette,
-                        screenOrientation = screenOrientation,
-                        onSelectThemeMode = onSelectThemeMode,
-                        onSelectThemePalette = onSelectThemePalette,
-                        onSelectOrientation = onSelectOrientation
-                    )
-                    3 -> EngineSettingsSection(
-                        displayPreset = displayPreset,
-                        customDisplayConfig = customDisplayConfig,
-                        foregroundFallback = foregroundFallback,
-                        hideRoot = hideRoot,
-                        disableFlagSecure = disableFlagSecure,
-                        daemonEnabled = daemonEnabled,
-                        gmsEnabled = gmsEnabled,
-                        onSelectPreset = onSelectPreset,
-                        onSaveCustomDisplay = onSaveCustomDisplay,
-                        onToggleForegroundFallback = onToggleForegroundFallback,
-                        onToggleHideRoot = onToggleHideRoot,
-                        onToggleDisableFlagSecure = onToggleDisableFlagSecure,
-                        onToggleDaemon = onToggleDaemon,
-                        onToggleGms = onToggleGms,
-                        onRequestAllFilesAccess = onRequestAllFilesAccess,
-                        onRequestBatteryOptimization = onRequestBatteryOptimization
-                    )
-                    4 -> ControlsSetupSection(
-                        controlsMode = controlsMode,
-                        controlsDetail = controlsDetail,
-                        discoveredPairingPort = discoveredPairingPort,
-                        discoveredConnectPort = discoveredConnectPort,
-                        isSearchingAdb = isSearchingAdb,
-                        onConnectShizuku = onConnectShizuku,
-                        onConnectRoot = onConnectRoot,
-                        onStartAdbPairing = onStartAdbPairing,
-                        onStopAdbPairing = onStopAdbPairing,
-                        onManualAdbConnect = onManualAdbConnect,
-                        onOpenWirelessDebugSettings = onOpenWirelessDebugSettings
-                    )
-                    else -> LogsAndSystemSection(
-                        logs = logs,
-                        onClearLogs = onClearLogs,
-                        onCopyDiagnostics = onCopyDiagnostics,
-                        onCheckUpdates = onCheckUpdates
-                    )
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    when (activePage) {
+                        0 -> AutomationSettingsSection(
+                            clones = clones,
+                            initialConfig = recoveryConfig,
+                            onSaveConfig = onSaveRecovery,
+                            onJoinAllRunningNow = onJoinAllRunningNow
+                        )
+                        1 -> WebhooksSettingsSection(
+                            initialDiscord = discordConfig,
+                            onSaveDiscord = onSaveDiscord,
+                            onSendDiscordReport = onSendDiscordReport
+                        )
+                        2 -> AppearanceSection(
+                            themeMode = themeMode,
+                            themePalette = themePalette,
+                            screenOrientation = screenOrientation,
+                            onSelectThemeMode = onSelectThemeMode,
+                            onSelectThemePalette = onSelectThemePalette,
+                            onSelectOrientation = onSelectOrientation
+                        )
+                        3 -> EngineSettingsSection(
+                            displayPreset = displayPreset,
+                            customDisplayConfig = customDisplayConfig,
+                            foregroundFallback = foregroundFallback,
+                            hideRoot = hideRoot,
+                            disableFlagSecure = disableFlagSecure,
+                            daemonEnabled = daemonEnabled,
+                            gmsEnabled = gmsEnabled,
+                            onSelectPreset = onSelectPreset,
+                            onSaveCustomDisplay = onSaveCustomDisplay,
+                            onToggleForegroundFallback = onToggleForegroundFallback,
+                            onToggleHideRoot = onToggleHideRoot,
+                            onToggleDisableFlagSecure = onToggleDisableFlagSecure,
+                            onToggleDaemon = onToggleDaemon,
+                            onToggleGms = onToggleGms,
+                            onRequestAllFilesAccess = onRequestAllFilesAccess,
+                            onRequestBatteryOptimization = onRequestBatteryOptimization
+                        )
+                        4 -> ControlsSetupSection(
+                            controlsMode = controlsMode,
+                            controlsDetail = controlsDetail,
+                            discoveredPairingPort = discoveredPairingPort,
+                            discoveredConnectPort = discoveredConnectPort,
+                            isSearchingAdb = isSearchingAdb,
+                            onConnectShizuku = onConnectShizuku,
+                            onConnectRoot = onConnectRoot,
+                            onStartAdbPairing = onStartAdbPairing,
+                            onStopAdbPairing = onStopAdbPairing,
+                            onManualAdbConnect = onManualAdbConnect,
+                            onOpenWirelessDebugSettings = onOpenWirelessDebugSettings
+                        )
+                        else -> LogsAndSystemSection(
+                            logs = logs,
+                            onClearLogs = onClearLogs,
+                            onCopyDiagnostics = onCopyDiagnostics,
+                            onCheckUpdates = onCheckUpdates
+                        )
+                    }
                 }
             }
         }
@@ -223,34 +303,58 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsCategoryHeader(title: String) {
-    Text(
-        text = title,
-        color = HudColors.TextSubtle,
-        fontSize = 10.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.8.sp,
-        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-    )
+private fun SettingsGroupCard(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = title,
+            color = HudColors.TextSubtle,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+        HudCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                content()
+            }
+        }
+    }
 }
 
 @Composable
-private fun SettingsSidebarItem(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
+private fun SettingsListRow(
+    icon: ImageVector,
+    title: String,
+    value: String,
+    valueColor: Color = HudColors.TextMuted,
+    onClick: () -> Unit
+) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) HudColors.NavPillActive else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 9.dp)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(
-            text = label,
-            color = if (selected) HudColors.HeadingInk else HudColors.TextMuted,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(icon, null, tint = HudColors.HeadingInk, modifier = Modifier.size(19.dp))
+            Text(title, color = HudColors.HeadingInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(value, color = valueColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Icon(Icons.Default.ChevronRight, null, tint = HudColors.TextSubtle, modifier = Modifier.size(18.dp))
+        }
     }
 }
 
@@ -299,9 +403,6 @@ private fun AutomationSettingsSection(
                     }
                     ToggleRow("Roblox Log State Detection", "Reads Roblox's log to respect teleports and catch Error 267/277/279 fast", cfg.robloxLogDetectionEnabled) {
                         cfg = cfg.copy(robloxLogDetectionEnabled = it)
-                    }
-                    ToggleRow("OCR Disconnect Safety Net", "Also scans preview frames for 'Disconnected' or 'Rejoin' popups", cfg.ocrDisconnectEnabled) {
-                        cfg = cfg.copy(ocrDisconnectEnabled = it)
                     }
                     ToggleRow("Small Servers (Quiet Hopper)", "Puts each clone in its own low-player public server (private servers untouched)", cfg.preferLowPlayerPublicServers) {
                         cfg = cfg.copy(preferLowPlayerPublicServers = it)

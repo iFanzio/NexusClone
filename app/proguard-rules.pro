@@ -1,35 +1,19 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# BlackBox & Reflection Keep Rules
+-keep class top.niunaijun.blackbox.** { *; }
+-keep class top.niunaijun.blackboxa.** { *; }
+-keep class top.niunaijun.jnihook.** { *; }
+-keep class black.** { *; }
+-keep class mirror.** { *; }
+-keep class android.** { *; }
+-keep class com.android.** { *; }
+-keep class org.lsposed.** { *; }
+-keep class rikka.shizuku.** { *; }
+-keep class io.nexusclone.controls.TouchInjectorMain { *; }
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
-
--keep class top.niunaijun.blackbox.** {*; }
--keep class top.niunaijun.jnihook.** {*; }
--keep class mirror.** {*; }
--keep class android.** {*; }
--keep class com.android.** {*; }
-
--keep class top.niunaijun.blackreflection.** {*; }
--keep @top.niunaijun.blackreflection.annotation.BClass class * {*;}
--keep @top.niunaijun.blackreflection.annotation.BClassName class * {*;}
--keep @top.niunaijun.blackreflection.annotation.BClassNameNotProcess class * {*;}
+-keep class top.niunaijun.blackreflection.** { *; }
+-keep @top.niunaijun.blackreflection.annotation.BClass class * { *; }
+-keep @top.niunaijun.blackreflection.annotation.BClassName class * { *; }
+-keep @top.niunaijun.blackreflection.annotation.BClassNameNotProcess class * { *; }
 -keepclasseswithmembernames class * {
     @top.niunaijun.blackreflection.annotation.BField.* <methods>;
     @top.niunaijun.blackreflection.annotation.BFieldNotProcess.* <methods>;
@@ -42,3 +26,12 @@
     @top.niunaijun.blackreflection.annotation.BConstructor.* <methods>;
     @top.niunaijun.blackreflection.annotation.BConstructorNotProcess.* <methods>;
 }
+
+-dontwarn android.**
+-dontwarn com.android.**
+-dontwarn black.**
+-dontwarn top.niunaijun.**
+-dontwarn org.lsposed.**
+-dontwarn org.osmdroid.**
+-dontwarn okhttp3.**
+-dontwarn okio.**
