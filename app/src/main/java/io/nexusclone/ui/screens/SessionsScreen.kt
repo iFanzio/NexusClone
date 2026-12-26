@@ -176,7 +176,7 @@ fun SessionsScreen(
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = HudColors.tokens.ghostBg,
-                    border = BorderStroke(1.dp, HudColors.CardBorder)
+                    border = BorderStroke(1.dp, HudColors.tokens.cardBorder)
                 ) {
                     Row(
                         modifier = Modifier.padding(3.dp),
@@ -302,7 +302,7 @@ fun SessionsScreen(
 private fun ModePill(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = if (selected) HudColors.tokens.primaryBg else Color.Transparent,
+        color = if (selected) HudColors.tokens.btnMid else Color.Transparent,
         modifier = Modifier.clickable(onClick = onClick)
     ) {
         Text(
@@ -453,8 +453,7 @@ private fun DetailedSessionView(
 
     val gameTargetText = remember(recoveryConfig, focused.instanceKey) {
         val perInstance = recoveryConfig.targets[focused.instanceKey]
-        val raw = perInstance?.privateServerUrl?.takeIf { it.isNotBlank() }
-            ?: perInstance?.placeId?.takeIf { it.isNotBlank() }
+        val raw = perInstance?.targetUrlOrPlaceId?.takeIf { it.isNotBlank() }
             ?: recoveryConfig.sharedFallbackTarget.takeIf { it.isNotBlank() }
         when {
             raw == null -> "Not set"
@@ -682,7 +681,7 @@ private fun DetailedSessionView(
                         }
                     }
 
-                    HorizontalDivider(color = HudColors.CardBorder)
+                    HorizontalDivider(color = HudColors.tokens.cardBorder)
 
                     // Setting Row 1: Auto-rejoin
                     Row(
@@ -700,7 +699,7 @@ private fun DetailedSessionView(
                         )
                     }
 
-                    HorizontalDivider(color = HudColors.CardBorder)
+                    HorizontalDivider(color = HudColors.tokens.cardBorder)
 
                     // Setting Row 2: Game target
                     Row(
@@ -727,7 +726,7 @@ private fun DetailedSessionView(
                         }
                     }
 
-                    HorizontalDivider(color = HudColors.CardBorder)
+                    HorizontalDivider(color = HudColors.tokens.cardBorder)
 
                     // Setting Row 3: Auto-clicker
                     Row(
@@ -772,7 +771,7 @@ private fun DetailedSessionView(
                 ) {
                     previewSection(Modifier.fillMaxWidth())
                     if (!hideDetails) {
-                        HorizontalDivider(color = HudColors.CardBorder)
+                        HorizontalDivider(color = HudColors.tokens.cardBorder)
                         detailsSection(Modifier.fillMaxWidth())
                     }
                 }
