@@ -3,12 +3,14 @@ package io.nexusclone.display
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
+import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.KeyEvent
+import android.view.Surface
 import io.nexusclone.controls.ControlsBridge
 import io.nexusclone.data.ActivityLogStore
 import io.nexusclone.data.CloneInstance
@@ -209,18 +211,24 @@ object LiveDisplayManager {
                     Bitmap.Config.ARGB_8888
                 )
                 bmp.copyPixelsFromBuffer(buffer)
-                val cropped = if (bmp.width != width) {
+                val croppedRaw = if (bmp.width != width) {
                     Bitmap.createBitmap(bmp, 0, 0, width, height).also { bmp.recycle() }
                 } else {
                     bmp
                 }
-                val hash = computeFastHash(cropped)
+
+                // Auto-detect when the guest app (e.g. Roblox in-game) rotated logically inside the VirtualDisplay.
+                // SurfaceFlinger letterboxes the rotated app inside the physical buffer; crop the letterbox bars
+                // so the preview fills cleanly and (nx, ny) maps 1:1 to InputManager's logical (realSize.x, realSize.y).
+                val finalBmp = cropLetterboxIfRotated(key, croppedRaw)
+
+                val hash = computeFastHash(finalBmp)
                 val prev = _sessions.value[key]
                 val changedMs = if (prev != null && prev.lastFrameHash == hash) prev.lastFrameChangeMs else now
                 if (prev != null) {
                     updateSession(
                         prev.copy(
-                            lastFrame = cropped,
+                            lastFrame = finalBmp,
                             lastFrameHash = hash,
                             lastFrameChangeMs = changedMs,
                             statusText = "LIVE · D${prev.displayId}"
@@ -360,11 +368,47 @@ object LiveDisplayManager {
         updateSession(cur.copy(isLandscape = rotated))
     }
 
+    private fun getLogicalDisplaySize(instanceKey: String, cur: LiveSessionState): Pair<Float, Float> {
+        val display = holders[instanceKey]?.virtualDisplay?.display
+        if (display != null) {
+            val pt = Point()
+            runCatching { display.getRealSize(pt) }
+            if (pt.x > 0 && pt.y > 0) {
+                return pt.x.toFloat() to pt.y.toFloat()
+            }
+        }
+        val w = (if (cur.isLandscape) cur.preset.height else cur.preset.width).toFloat()
+        val h = (if (cur.isLandscape) cur.preset.width else cur.preset.height).toFloat()
+        return w to h
+    }
+
+    private fun cropLetterboxIfRotated(instanceKey: String, bmp: Bitmap): Bitmap {
+        val display = holders[instanceKey]?.virtualDisplay?.display ?: return bmp
+        val pt = Point()
+        runCatching { display.getRealSize(pt) }
+        val logicalW = pt.x
+        val logicalH = pt.y
+        if (logicalW <= 0 || logicalH <= 0) return bmp
+
+        val physLandscape = bmp.width > bmp.height
+        val logicalLandscape = logicalW > logicalH
+        if (physLandscape == logicalLandscape) return bmp
+
+        // Guest rotated 90/270 deg inside the VirtualDisplay; compute the centered fitted content rect
+        val scale = minOf(bmp.width.toFloat() / logicalW, bmp.height.toFloat() / logicalH)
+        val drawnW = (logicalW * scale).toInt().coerceIn(1, bmp.width)
+        val drawnH = (logicalH * scale).toInt().coerceIn(1, bmp.height)
+        val offX = ((bmp.width - drawnW) / 2).coerceAtLeast(0)
+        val offY = ((bmp.height - drawnH) / 2).coerceAtLeast(0)
+        return runCatching {
+            Bitmap.createBitmap(bmp, offX, offY, drawnW, drawnH).also { bmp.recycle() }
+        }.getOrDefault(bmp)
+    }
+
     fun sendTap(instanceKey: String, normX: Float, normY: Float) {
         val cur = _sessions.value[instanceKey] ?: return
         if (!cur.controlModeEnabled || cur.displayId < 0) return
-        val w = if (cur.isLandscape) cur.preset.height else cur.preset.width
-        val h = if (cur.isLandscape) cur.preset.width else cur.preset.height
+        val (w, h) = getLogicalDisplaySize(instanceKey, cur)
         scope.launch {
             ControlsBridge.injectTap(cur.displayId, normX.coerceIn(0f, 1f) * w, normY.coerceIn(0f, 1f) * h)
         }
@@ -373,8 +417,7 @@ object LiveDisplayManager {
     fun sendSwipe(instanceKey: String, x1: Float, y1: Float, x2: Float, y2: Float) {
         val cur = _sessions.value[instanceKey] ?: return
         if (!cur.controlModeEnabled || cur.displayId < 0) return
-        val w = if (cur.isLandscape) cur.preset.height else cur.preset.width
-        val h = if (cur.isLandscape) cur.preset.width else cur.preset.height
+        val (w, h) = getLogicalDisplaySize(instanceKey, cur)
         scope.launch {
             ControlsBridge.injectSwipe(
                 cur.displayId,
@@ -446,8 +489,7 @@ object LiveDisplayManager {
             while (isActive) {
                 val latest = _sessions.value[instanceKey] ?: break
                 if (!latest.autoClickEnabled || latest.displayId < 0) break
-                val w = if (latest.isLandscape) latest.preset.height else latest.preset.width
-                val h = if (latest.isLandscape) latest.preset.width else latest.preset.height
+                val (w, h) = getLogicalDisplaySize(instanceKey, latest)
                 ControlsBridge.injectTap(latest.displayId, latest.autoClickX * w, latest.autoClickY * h)
                 delay(latest.autoClickIntervalMs.coerceAtLeast(100L))
             }

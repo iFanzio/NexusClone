@@ -2,6 +2,12 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v1.0.7] - 2026-12-26
+
+### Bug Fixes
+- **Automatic Portrait ↔ Landscape Touch & Preview Alignment:** `LiveDisplayManager` now reads the VirtualDisplay's live logical dimensions (`display.getRealSize()`) on every frame, automatically cropping internal letterbox bars when Roblox enters landscape mode and mapping touches + Auto Clicker directly into Android's exact `(logicalW × logicalH)` coordinate space.
+- **No manual Rotate needed:** Both Roblox's portrait homepage and landscape in-game screens now have 1:1 pixel-accurate touch automatically without restarting or escaping to display 0.
+
 ## [v1.0.6] - 2026-12-26
 
 ### Bug Fixes
