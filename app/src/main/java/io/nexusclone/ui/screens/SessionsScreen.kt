@@ -82,19 +82,27 @@ fun SessionsScreen(
     onStopAll: () -> Unit,
     onStopSession: (String) -> Unit,
     onRetryPreview: (String) -> Unit,
-    onJoinTarget: (String) -> Unit
+    onJoinTarget: (String) -> Unit,
+    onFullScreenChanged: (Boolean) -> Unit = {}
 ) {
     var fullScreenKey by remember { mutableStateOf<String?>(null) }
 
     val fullSession = fullScreenKey?.let { sessions[it] }
+    androidx.compose.runtime.LaunchedEffect(fullSession != null) {
+        onFullScreenChanged(fullSession != null)
+    }
     if (fullSession != null) {
         FullScreenLiveViewer(
             session = fullSession,
-            onClose = { fullScreenKey = null },
+            onClose = {
+                fullScreenKey = null
+                onFullScreenChanged(false)
+            },
             onRetryPreview = { onRetryPreview(fullSession.instanceKey) },
             onJoinTarget = { onJoinTarget(fullSession.instanceKey) },
             onStop = {
                 fullScreenKey = null
+                onFullScreenChanged(false)
                 onStopSession(fullSession.instanceKey)
             }
         )
@@ -404,8 +412,9 @@ private fun FullScreenLiveViewer(
             }
         }
 
-        val frameW = (if (session.isLandscape) session.preset.height else session.preset.width).toFloat()
-        val frameH = (if (session.isLandscape) session.preset.width else session.preset.height).toFloat()
+        val liveBmp = session.lastFrame?.takeIf { !it.isRecycled }
+        val frameW = (liveBmp?.width ?: if (session.isLandscape) session.preset.height else session.preset.width).toFloat()
+        val frameH = (liveBmp?.height ?: if (session.isLandscape) session.preset.width else session.preset.height).toFloat()
 
         Box(
             modifier = Modifier

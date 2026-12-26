@@ -14,13 +14,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
 import java.io.BufferedReader
+import java.io.BufferedWriter
 import java.io.InputStreamReader
+import java.io.OutputStreamWriter
 import java.net.InetSocketAddress
 import java.net.Socket
 
 object ControlsBridge {
     private const val TAG = "ControlsBridge"
     private const val SHIZUKU_REQ_CODE = 4201
+
+    @Volatile private var appApkPath: String = ""
+    @Volatile private var injectorProcess: Process? = null
+    @Volatile private var injectorWriter: BufferedWriter? = null
+    private val injectorLock = Any()
 
     private val _activeMode = MutableStateFlow(ControlsMode.NONE)
     val activeMode: StateFlow<ControlsMode> = _activeMode.asStateFlow()
@@ -29,6 +36,7 @@ object ControlsBridge {
     val statusDetail: StateFlow<String> = _statusDetail.asStateFlow()
 
     fun refreshStatus(context: Context) {
+        appApkPath = context.applicationInfo.sourceDir ?: appApkPath
         // 1. Check Shizuku first
         if (isShizukuReady()) {
             _activeMode.value = ControlsMode.SHIZUKU
@@ -127,34 +135,77 @@ object ControlsBridge {
         return code == 0
     }
 
-    suspend fun injectTap(displayId: Int, x: Float, y: Float) {
-        val ix = x.toInt().coerceAtLeast(1)
-        val iy = y.toInt().coerceAtLeast(1)
-        // Android 10+ supports `input -d <id> tap`; some ROMs require `input touchscreen -d <id> tap`
-        val (code, _) = execShell("input -d $displayId touchscreen tap $ix $iy")
-        if (code != 0) {
-            val (code2, _) = execShell("input -d $displayId tap $ix $iy")
-            if (code2 != 0) {
-                execShell("input touchscreen tap $ix $iy")
+    private fun sendToTouchDaemon(line: String): Boolean {
+        if (appApkPath.isBlank()) return false
+        synchronized(injectorLock) {
+            try {
+                var proc = injectorProcess
+                var writer = injectorWriter
+                val alive = proc != null && runCatching { proc.exitValue(); false }.getOrDefault(true)
+                if (!alive || writer == null) {
+                    runCatching { proc?.destroy() }
+                    val cmd = "CLASSPATH=$appApkPath app_process /system/bin io.nexusclone.controls.TouchInjectorMain"
+                    proc = when (_activeMode.value) {
+                        ControlsMode.ROOT -> Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
+                        ControlsMode.SHIZUKU -> startShizukuProcess(cmd)
+                        else -> null
+                    }
+                    if (proc == null) return false
+                    injectorProcess = proc
+                    writer = BufferedWriter(OutputStreamWriter(proc.outputStream))
+                    injectorWriter = writer
+                }
+                writer.write(line)
+                writer.newLine()
+                writer.flush()
+                return true
+            } catch (e: Exception) {
+                Log.w(TAG, "TouchDaemon error: ${e.message}")
+                runCatching { injectorProcess?.destroy() }
+                injectorProcess = null
+                injectorWriter = null
+                return false
             }
         }
     }
 
-    suspend fun injectSwipe(displayId: Int, x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Int = 220) {
+    private fun startShizukuProcess(command: String): Process? {
+        return runCatching {
+            val newProcess = Shizuku::class.java.getDeclaredMethod(
+                "newProcess",
+                Array<String>::class.java,
+                Array<String>::class.java,
+                String::class.java
+            )
+            newProcess.isAccessible = true
+            newProcess.invoke(null, arrayOf("sh", "-c", command), null, null) as Process
+        }.getOrNull()
+    }
+
+    suspend fun injectTap(displayId: Int, x: Float, y: Float) = withContext(Dispatchers.IO) {
+        val ix = x.toInt().coerceAtLeast(1)
+        val iy = y.toInt().coerceAtLeast(1)
+        if (sendToTouchDaemon("tap $displayId $ix $iy")) return@withContext
+        val (code, _) = execShell("input -d $displayId tap $ix $iy")
+        if (code != 0) {
+            execShell("input touchscreen tap $ix $iy")
+        }
+    }
+
+    suspend fun injectSwipe(displayId: Int, x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Int = 220) = withContext(Dispatchers.IO) {
         val ix1 = x1.toInt().coerceAtLeast(1)
         val iy1 = y1.toInt().coerceAtLeast(1)
         val ix2 = x2.toInt().coerceAtLeast(1)
         val iy2 = y2.toInt().coerceAtLeast(1)
-        val (code, _) = execShell("input -d $displayId touchscreen swipe $ix1 $iy1 $ix2 $iy2 $durationMs")
+        if (sendToTouchDaemon("swipe $displayId $ix1 $iy1 $ix2 $iy2 $durationMs")) return@withContext
+        val (code, _) = execShell("input -d $displayId swipe $ix1 $iy1 $ix2 $iy2 $durationMs")
         if (code != 0) {
-            val (code2, _) = execShell("input -d $displayId swipe $ix1 $iy1 $ix2 $iy2 $durationMs")
-            if (code2 != 0) {
-                execShell("input touchscreen swipe $ix1 $iy1 $ix2 $iy2 $durationMs")
-            }
+            execShell("input touchscreen swipe $ix1 $iy1 $ix2 $iy2 $durationMs")
         }
     }
 
-    suspend fun injectKeyEvent(displayId: Int, keyCode: Int) {
+    suspend fun injectKeyEvent(displayId: Int, keyCode: Int) = withContext(Dispatchers.IO) {
+        if (sendToTouchDaemon("key $displayId $keyCode")) return@withContext
         val (code, _) = execShell("input -d $displayId keyevent $keyCode")
         if (code != 0) {
             execShell("input keyevent $keyCode")

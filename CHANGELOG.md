@@ -2,6 +2,13 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v1.0.6] - 2026-12-26
+
+### Bug Fixes
+- **Native `InputManager` Touch Daemon (`TouchInjectorMain`):** Replaced shell `input tap/swipe` with a persistent privileged `app_process` daemon that injects `MotionEvent` (`ACTION_DOWN` / `ACTION_MOVE` / `ACTION_UP`) with `InputEvent.setDisplayId(displayId)` directly into Android's `InputManager`—fixing unresponsive in-game taps and Auto Clicker on Android 10 (Redfinger) through Android 16 with <5ms latency.
+- **Fixed Built-in Keyboard hidden behind bottom dock:** The floating navigation bar now hides automatically while Full View is open so the virtual keyboard bar and paste/send controls are fully visible.
+- **Pixel-accurate touch & crosshair mapping:** Touch coordinates and Auto Clicker crosshair now map directly against the live frame `Bitmap`'s actual dimensions in both portrait and landscape orientations.
+
 ## [v1.0.5] - 2026-12-26
 
 ### New Features

@@ -100,6 +100,7 @@ class NexusActivity : ComponentActivity() {
             NexusTheme {
                 val scope = rememberCoroutineScope()
                 var selectedTab by remember { mutableIntStateOf(0) }
+                var isFullScreenSession by remember { mutableStateOf(false) }
                 var clones by remember { mutableStateOf<List<CloneInstance>>(emptyList()) }
                 var hostApps by remember { mutableStateOf<List<HostAppItem>>(emptyList()) }
                 var cookies by remember { mutableStateOf<List<CookieSessionEntry>>(emptyList()) }
@@ -227,7 +228,8 @@ class NexusActivity : ComponentActivity() {
                                     val ok = LiveDisplayManager.joinTargetOnSession(this@NexusActivity, key)
                                     toast(if (ok) "Joining saved game target..." else "Set a PS link / Place ID in Auto-Join tab first")
                                 }
-                            }
+                            },
+                            onFullScreenChanged = { isFullScreenSession = it }
                         )
 
                         2 -> RecoveryScreen(
@@ -435,7 +437,8 @@ class NexusActivity : ComponentActivity() {
                         )
                     }
 
-                    // Floating Frosted Full-Pill Navigation Bar (inspired by fishyhub.online/games .nav-pill)
+                    // Floating Frosted Full-Pill Navigation Bar (hidden while FullScreenLiveViewer is active)
+                    if (!isFullScreenSession || selectedTab != 1) {
                     Row(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -484,6 +487,7 @@ class NexusActivity : ComponentActivity() {
                                 )
                             }
                         }
+                    }
                     }
                 }
             }
