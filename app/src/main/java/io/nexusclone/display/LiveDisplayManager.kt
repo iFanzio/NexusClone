@@ -275,6 +275,11 @@ object LiveDisplayManager {
                             lastFrameHash = hash,
                             lastFrameChangeMs = changedMs,
                             memoryMb = memMb,
+                            instanceStatus = if (prev.instanceStatus == InstanceStatus.STARTING || prev.instanceStatus == InstanceStatus.JOINING) {
+                                InstanceStatus.IN_GAME
+                            } else {
+                                prev.instanceStatus
+                            },
                             statusText = if (memMb > 0) "Live · $memMb MB" else "Live"
                         )
                     )

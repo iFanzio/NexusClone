@@ -101,14 +101,7 @@ fun AccountsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text("Accounts", color = HudColors.HeadingInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        "${cookies.size} saved · AES-256 encrypted locally",
-                        color = HudColors.TextMuted,
-                        fontSize = 12.sp
-                    )
-                }
+                Text("Accounts", color = HudColors.HeadingInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 if (cookies.isNotEmpty()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FishyGhostPillButton(

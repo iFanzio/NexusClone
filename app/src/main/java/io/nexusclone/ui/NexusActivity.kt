@@ -627,7 +627,7 @@ class NexusActivity : ComponentActivity() {
                                     Text("CPU", color = HudColors.TextSubtle, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                                     Text("${telemetry.cpuPercent}%", color = HudColors.HeadingInk, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
-                                Text("v2.0.0", color = HudColors.TextSubtle, fontSize = 10.sp)
+                                Text("v${top.niunaijun.blackboxa.BuildConfig.VERSION_NAME}", color = HudColors.TextSubtle, fontSize = 10.sp)
                             }
                         }
 

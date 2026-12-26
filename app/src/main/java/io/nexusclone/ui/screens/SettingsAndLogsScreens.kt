@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,9 +22,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -109,93 +112,145 @@ fun SettingsScreen(
     onCheckUpdates: () -> Unit
 ) {
     var section by remember(initialSection) { mutableIntStateOf(initialSection) } // 0=Automation, 1=Webhooks, 2=Appearance, 3=Engine, 4=Controls, 5=System
+    val isWide = LocalConfiguration.current.screenWidthDp >= 600
+    val sidebarWidth = if (isWide) 156.dp else 110.dp
 
     FishyBackground {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-        ) {
-            Text("Settings", color = HudColors.HeadingInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text("Automation, Webhooks, Appearance, Engine & System", color = HudColors.TextMuted, fontSize = 12.sp)
-            Spacer(Modifier.height(10.dp))
-
-            Row(
+        Row(modifier = Modifier.fillMaxSize()) {
+            // Classified Settings Sidebar (works in both Portrait & Landscape!)
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    .width(sidebarWidth)
+                    .fillMaxHeight()
+                    .background(HudColors.NavBg)
+                    .border(1.dp, HudColors.tokens.cardBorder)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                listOf("Automation", "Webhooks", "Appearance", "Engine", "Controls", "System").forEachIndexed { idx, title ->
-                    if (section == idx) {
-                        FishyPrimaryPillButton(title, onClick = { section = idx })
-                    } else {
-                        FishyGhostPillButton(title, onClick = { section = idx })
-                    }
+                Text(
+                    "Settings",
+                    color = HudColors.HeadingInk,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                )
+
+                Spacer(Modifier.height(4.dp))
+                SettingsCategoryHeader("GAMEPLAY")
+                SettingsSidebarItem("Auto-Rejoin", section == 0) { section = 0 }
+                SettingsSidebarItem("Webhooks", section == 1) { section = 1 }
+
+                Spacer(Modifier.height(8.dp))
+                SettingsCategoryHeader("INTERFACE")
+                SettingsSidebarItem("Appearance", section == 2) { section = 2 }
+
+                Spacer(Modifier.height(8.dp))
+                SettingsCategoryHeader("SYSTEM")
+                SettingsSidebarItem("Engine", section == 3) { section = 3 }
+                SettingsSidebarItem("Controls", section == 4) { section = 4 }
+                SettingsSidebarItem("Logs & Info", section == 5) { section = 5 }
+            }
+
+            // Right Settings Content Area
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(horizontal = 12.dp, vertical = 14.dp)
+            ) {
+                when (section) {
+                    0 -> AutomationSettingsSection(
+                        clones = clones,
+                        initialConfig = recoveryConfig,
+                        onSaveConfig = onSaveRecovery,
+                        onJoinAllRunningNow = onJoinAllRunningNow
+                    )
+                    1 -> WebhooksSettingsSection(
+                        initialDiscord = discordConfig,
+                        onSaveDiscord = onSaveDiscord,
+                        onSendDiscordReport = onSendDiscordReport
+                    )
+                    2 -> AppearanceSection(
+                        themeMode = themeMode,
+                        themePalette = themePalette,
+                        screenOrientation = screenOrientation,
+                        onSelectThemeMode = onSelectThemeMode,
+                        onSelectThemePalette = onSelectThemePalette,
+                        onSelectOrientation = onSelectOrientation
+                    )
+                    3 -> EngineSettingsSection(
+                        displayPreset = displayPreset,
+                        customDisplayConfig = customDisplayConfig,
+                        foregroundFallback = foregroundFallback,
+                        hideRoot = hideRoot,
+                        disableFlagSecure = disableFlagSecure,
+                        daemonEnabled = daemonEnabled,
+                        gmsEnabled = gmsEnabled,
+                        onSelectPreset = onSelectPreset,
+                        onSaveCustomDisplay = onSaveCustomDisplay,
+                        onToggleForegroundFallback = onToggleForegroundFallback,
+                        onToggleHideRoot = onToggleHideRoot,
+                        onToggleDisableFlagSecure = onToggleDisableFlagSecure,
+                        onToggleDaemon = onToggleDaemon,
+                        onToggleGms = onToggleGms,
+                        onRequestAllFilesAccess = onRequestAllFilesAccess,
+                        onRequestBatteryOptimization = onRequestBatteryOptimization
+                    )
+                    4 -> ControlsSetupSection(
+                        controlsMode = controlsMode,
+                        controlsDetail = controlsDetail,
+                        discoveredPairingPort = discoveredPairingPort,
+                        discoveredConnectPort = discoveredConnectPort,
+                        isSearchingAdb = isSearchingAdb,
+                        onConnectShizuku = onConnectShizuku,
+                        onConnectRoot = onConnectRoot,
+                        onStartAdbPairing = onStartAdbPairing,
+                        onStopAdbPairing = onStopAdbPairing,
+                        onManualAdbConnect = onManualAdbConnect,
+                        onOpenWirelessDebugSettings = onOpenWirelessDebugSettings
+                    )
+                    else -> LogsAndSystemSection(
+                        logs = logs,
+                        onClearLogs = onClearLogs,
+                        onCopyDiagnostics = onCopyDiagnostics,
+                        onCheckUpdates = onCheckUpdates
+                    )
                 }
             }
-
-            Spacer(Modifier.height(12.dp))
-
-            when (section) {
-                0 -> AutomationSettingsSection(
-                    clones = clones,
-                    initialConfig = recoveryConfig,
-                    onSaveConfig = onSaveRecovery,
-                    onJoinAllRunningNow = onJoinAllRunningNow
-                )
-                1 -> WebhooksSettingsSection(
-                    initialDiscord = discordConfig,
-                    onSaveDiscord = onSaveDiscord,
-                    onSendDiscordReport = onSendDiscordReport
-                )
-                2 -> AppearanceSection(
-                    themeMode = themeMode,
-                    themePalette = themePalette,
-                    screenOrientation = screenOrientation,
-                    onSelectThemeMode = onSelectThemeMode,
-                    onSelectThemePalette = onSelectThemePalette,
-                    onSelectOrientation = onSelectOrientation
-                )
-                3 -> EngineSettingsSection(
-                    displayPreset = displayPreset,
-                    customDisplayConfig = customDisplayConfig,
-                    foregroundFallback = foregroundFallback,
-                    hideRoot = hideRoot,
-                    disableFlagSecure = disableFlagSecure,
-                    daemonEnabled = daemonEnabled,
-                    gmsEnabled = gmsEnabled,
-                    onSelectPreset = onSelectPreset,
-                    onSaveCustomDisplay = onSaveCustomDisplay,
-                    onToggleForegroundFallback = onToggleForegroundFallback,
-                    onToggleHideRoot = onToggleHideRoot,
-                    onToggleDisableFlagSecure = onToggleDisableFlagSecure,
-                    onToggleDaemon = onToggleDaemon,
-                    onToggleGms = onToggleGms,
-                    onRequestAllFilesAccess = onRequestAllFilesAccess,
-                    onRequestBatteryOptimization = onRequestBatteryOptimization
-                )
-                4 -> ControlsSetupSection(
-                    controlsMode = controlsMode,
-                    controlsDetail = controlsDetail,
-                    discoveredPairingPort = discoveredPairingPort,
-                    discoveredConnectPort = discoveredConnectPort,
-                    isSearchingAdb = isSearchingAdb,
-                    onConnectShizuku = onConnectShizuku,
-                    onConnectRoot = onConnectRoot,
-                    onStartAdbPairing = onStartAdbPairing,
-                    onStopAdbPairing = onStopAdbPairing,
-                    onManualAdbConnect = onManualAdbConnect,
-                    onOpenWirelessDebugSettings = onOpenWirelessDebugSettings
-                )
-                else -> LogsAndSystemSection(
-                    logs = logs,
-                    onClearLogs = onClearLogs,
-                    onCopyDiagnostics = onCopyDiagnostics,
-                    onCheckUpdates = onCheckUpdates
-                )
-            }
         }
+    }
+}
+
+@Composable
+private fun SettingsCategoryHeader(title: String) {
+    Text(
+        text = title,
+        color = HudColors.TextSubtle,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+    )
+}
+
+@Composable
+private fun SettingsSidebarItem(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) HudColors.NavPillActive else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 9.dp)
+    ) {
+        Text(
+            text = label,
+            color = if (selected) HudColors.HeadingInk else HudColors.TextMuted,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1
+        )
     }
 }
 

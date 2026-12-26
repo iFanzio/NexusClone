@@ -129,20 +129,13 @@ fun LibraryScreen(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            // Header
+            // Clean Header (no clutter subtitle)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text("Library", color = HudColors.HeadingInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        "${clones.size} clone(s) · ${liveSessions.size} running",
-                        color = HudColors.TextMuted,
-                        fontSize = 12.sp
-                    )
-                }
+                Text("Library", color = HudColors.HeadingInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = HudColors.tokens.ghostBg,
@@ -162,14 +155,14 @@ fun LibraryScreen(
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
 
-            // 3-Pill Sub-Nav: Clones | Executor Files | Backups
+            // 3-Pill Sub-Nav: Clones | Files | Backups (short labels, zero truncation)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("Clones", "Executor Files", "Backups").forEachIndexed { idx, label ->
+                listOf("Clones", "Files", "Backups").forEachIndexed { idx, label ->
                     if (subTab == idx) {
                         FishyPrimaryPillButton(label, onClick = { subTab = idx }, modifier = Modifier.weight(1f))
                     } else {
@@ -178,7 +171,7 @@ fun LibraryScreen(
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
 
             when (subTab) {
                 0 -> {
@@ -240,13 +233,13 @@ fun LibraryScreen(
                             }
                         }
                     } else {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(cloneCols),
-                            modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(bottom = 96.dp)
-                        ) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(cloneCols),
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(bottom = 104.dp)
+                    ) {
                             items(filtered, key = { it.instanceKey }) { inst ->
                                 val live = liveSessions[inst.instanceKey]
                                 CloneLibraryCard(
@@ -397,33 +390,28 @@ private fun CloneLibraryCard(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                FishyPrimaryPillButton(
-                    text = "Live",
-                    onClick = onStartLive,
-                    modifier = Modifier.weight(1f),
-                    leadingIcon = { Icon(Icons.Default.Tv, null, tint = Color.White, modifier = Modifier.size(13.dp)) }
-                )
-                FishyGhostPillButton(
-                    text = "Open",
-                    onClick = onLaunchForeground,
-                    modifier = Modifier.weight(1f),
-                    leadingIcon = { Icon(Icons.Default.Launch, null, tint = HudColors.tokens.ghostText, modifier = Modifier.size(13.dp)) }
-                )
-            }
+            FishyPrimaryPillButton(
+                text = "Launch",
+                onClick = onStartLive,
+                modifier = Modifier.fillMaxWidth(),
+                leadingIcon = { Icon(Icons.Default.Tv, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                IconButton(onClick = onLaunchForeground, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Default.Launch, "Open", tint = HudColors.HeadingInk, modifier = Modifier.size(16.dp))
+                }
                 IconButton(onClick = onOpenFiles, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Default.FolderOpen, "Executor Files", tint = HudColors.Cyan, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.FolderOpen, "Files", tint = HudColors.Cyan, modifier = Modifier.size(16.dp))
                 }
                 IconButton(onClick = onStop, modifier = Modifier.size(28.dp)) {
                     Icon(Icons.Default.Stop, "Stop", tint = HudColors.Amber, modifier = Modifier.size(16.dp))
                 }
                 IconButton(onClick = onClearData, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Default.CleaningServices, "Clear Data", tint = HudColors.TextMuted, modifier = Modifier.size(15.dp))
+                    Icon(Icons.Default.CleaningServices, "Clear", tint = HudColors.TextMuted, modifier = Modifier.size(15.dp))
                 }
                 IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
                     Icon(Icons.Default.Delete, "Delete", tint = HudColors.Crimson, modifier = Modifier.size(16.dp))

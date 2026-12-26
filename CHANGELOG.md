@@ -2,6 +2,14 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v2.0.1] - 2026-12-27
+
+### UI Polish & Bug Fixes
+- **Fixed Cards Stuck on "Starting":** `LiveDisplayManager` now immediately transitions `instanceStatus` to `In game` (showing green `● XXX MB` / `Live`) the moment live frames arrive.
+- **Classified Settings Sidebar (Portrait & Landscape):** Settings now uses a clean left sidebar grouped into **`GAMEPLAY`** (*Auto-Rejoin*, *Webhooks*), **`INTERFACE`** (*Appearance*), and **`SYSTEM`** (*Engine*, *Controls*, *Logs & Info*) even in portrait mode.
+- **Minimalistic Sessions Header & Controls:** Removed heading subtitles across every screen, restored the clean 3-column **CPU / RAM / Live** usage card, and streamlined the action bar into a big **Start All** pill paired with icon-only **Restart** and **Stop** buttons.
+- **Fixed Cramped Spacing & Truncated Labels:** Renamed *Executor Files* → **Files**, replaced cramped `Li` / `Op` buttons on Library clone cards with a clean full-width **Launch** pill + minimal icon row, and increased grid spacing across Sessions & Library.
+
 ## [v2.0.0] - 2026-12-27
 
 ### Major Architecture & UI Renovation

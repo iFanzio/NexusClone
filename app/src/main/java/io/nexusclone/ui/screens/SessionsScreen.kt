@@ -154,29 +154,18 @@ fun SessionsScreen(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            // Top Header: Title + Compact / Detailed 2-Mode Switcher
+            // Top Header: Clean Title + Compact / Detailed 2-Mode Switcher
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "Sessions",
-                        color = HudColors.HeadingInk,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        "${sessions.size} running · CPU ${telemetry.cpuPercent}% · RAM ${
-                            String.format(Locale.US, "%.1f/%.1f GB", telemetry.usedRamGb, telemetry.totalRamGb)
-                        }",
-                        color = HudColors.TextMuted,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    "Sessions",
+                    color = HudColors.HeadingInk,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold
+                )
 
                 // 2-Mode Segmented Pill: Compact | Detailed
                 Surface(
@@ -194,9 +183,41 @@ fun SessionsScreen(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
 
-            // Slim Batch Controls Bar
+            // Clean System Usage Card (restored from v1.1)
+            HudCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text("CPU", color = HudColors.TextSubtle, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                        Text("${telemetry.cpuPercent}%", color = HudColors.HeadingInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("${telemetry.cpuCores} cores", color = HudColors.TextMuted, fontSize = 10.sp)
+                    }
+                    Column {
+                        Text("RAM", color = HudColors.TextSubtle, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                        Text("${telemetry.ramPercent}%", color = HudColors.HeadingInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            String.format(Locale.US, "%.1f/%.1f GB", telemetry.usedRamGb, telemetry.totalRamGb),
+                            color = HudColors.TextMuted,
+                            fontSize = 10.sp
+                        )
+                    }
+                    Column {
+                        Text("Live", color = HudColors.TextSubtle, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                        Text("${sessions.size} active", color = HudColors.HeadingInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("Up ${SystemTelemetry.formatDuration(telemetry.uptimeMs)}", color = HudColors.TextMuted, fontSize = 10.sp)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Minimalistic Action Row: Big Start All + Icon-only Restart & Stop
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -206,19 +227,28 @@ fun SessionsScreen(
                     text = "Start All",
                     onClick = onStartAll,
                     modifier = Modifier.weight(1f),
-                    leadingIcon = { Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(15.dp)) }
+                    leadingIcon = { Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
                 )
-                FishyGhostPillButton(
-                    text = "Restart",
-                    onClick = onRestartRunning,
-                    modifier = Modifier.weight(1f),
-                    leadingIcon = { Icon(Icons.Default.RestartAlt, null, tint = HudColors.tokens.ghostText, modifier = Modifier.size(15.dp)) }
-                )
-                FishyGhostPillButton(
-                    text = "Stop",
-                    onClick = onStopAll,
-                    textColor = HudColors.Crimson
-                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = HudColors.tokens.ghostBg,
+                    border = BorderStroke(1.dp, HudColors.tokens.cardBorder),
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    IconButton(onClick = onRestartRunning) {
+                        Icon(Icons.Default.RestartAlt, "Restart All", tint = HudColors.tokens.ghostText, modifier = Modifier.size(18.dp))
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = HudColors.tokens.ghostBg,
+                    border = BorderStroke(1.dp, HudColors.tokens.cardBorder),
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    IconButton(onClick = onStopAll) {
+                        Icon(Icons.Default.Stop, "Stop All", tint = HudColors.Crimson, modifier = Modifier.size(18.dp))
+                    }
+                }
             }
 
             if (batchStatus != null) {
@@ -261,9 +291,9 @@ fun SessionsScreen(
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(compactCols),
                     modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 96.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 104.dp)
                 ) {
                     items(sessionList, key = { it.instanceKey }) { s ->
                         CompactSessionCard(
