@@ -1,15 +1,8 @@
 package io.nexusclone.recovery
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Rect
 import io.nexusclone.data.ActivityLogEntry
-import io.nexusclone.data.CloneInstance
 import io.nexusclone.data.DiscordAlertConfig
-import io.nexusclone.data.LiveSessionState
-import io.nexusclone.data.LogEventType
 import io.nexusclone.data.NexusPrefs
 import io.nexusclone.display.LiveDisplayManager
 import io.nexusclone.engine.CloneEngineManager
@@ -23,13 +16,11 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -37,7 +28,11 @@ import java.util.concurrent.TimeUnit
 
 object DiscordAlertSender {
     private const val BANNER_URL =
-        "https://raw.githubusercontent.com/iFanzio/NexusClone/main/assets/nexus_banner.png?v=111"
+        "https://raw.githubusercontent.com/iFanzio/NexusClone/main/assets/nexus_banner.png?v=112"
+    private const val AVATAR_URL =
+        "https://raw.githubusercontent.com/iFanzio/NexusClone/main/assets/nexus_avatar.png?v=112"
+    private const val IS_COMPONENTS_V2 = 1 shl 15 // 32768
+    private const val ACCENT_CHROME = 0xE5E7EB
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val client = OkHttpClient.Builder()
@@ -46,7 +41,6 @@ object DiscordAlertSender {
         .build()
 
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
-    private val PNG_MEDIA = "image/png".toMediaType()
     private var reportJob: Job? = null
 
     fun startReportScheduler(context: Context) {
@@ -75,52 +69,42 @@ object DiscordAlertSender {
         reportJob = null
     }
 
+    /**
+     * Intentionally disabled: Discord webhooks only receive scheduled/manual Live Reports,
+     * never per-session join/launch/OCR log spam.
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun dispatchIfEnabled(config: DiscordAlertConfig, entry: ActivityLogEntry) {
-        if (!config.enabled || config.webhookUrl.isBlank()) return
-        val shouldSend = when {
-            entry.isError && config.notifyErrors -> true
-            entry.type == LogEventType.SESSION && config.notifySession -> true
-            entry.type == LogEventType.RECOVERY && config.notifyRecovery -> true
-            entry.type == LogEventType.OCR && config.notifyOcr -> true
-            else -> false
-        }
-        if (!shouldSend) return
-        scope.launch {
-            sendSimpleEmbed(
-                webhookUrl = config.webhookUrl,
-                deviceNickname = config.deviceNickname.ifBlank { "Android" },
-                title = "${entry.type.label} • ${entry.instanceLabel}",
-                description = entry.message,
-                color = when {
-                    entry.isError -> 0xD93848
-                    entry.type == LogEventType.RECOVERY -> 0x7B8CFF
-                    entry.type == LogEventType.OCR -> 0xC9852C
-                    else -> 0x3BA55D
-                }
-            )
-        }
+        // Live Report only
     }
 
     suspend fun sendLiveReport(context: Context, config: DiscordAlertConfig): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
-                if (config.webhookUrl.isBlank()) error("Webhook URL is empty")
-                val telemetry = SystemTelemetry.sample(context)
+                val rawUrl = config.webhookUrl.trim()
+                if (rawUrl.isBlank()) error("Webhook URL is empty")
+
+                val stats = SystemTelemetry.sample(context)
                 val clones = CloneEngineManager.getClonedInstances(context)
                 val sessions = LiveDisplayManager.sessions.value
                 val runningCount = sessions.size
                 val totalCount = clones.size.coerceAtLeast(runningCount)
                 val nickname = config.deviceNickname.ifBlank { android.os.Build.MODEL ?: "Android" }
-                val uptimeStr = SystemTelemetry.formatDuration(telemetry.uptimeMs)
-                val timeStr = SimpleDateFormat("MM/dd/yyyy h:mm a", Locale.US).format(Date())
+                val uptimeStr = SystemTelemetry.formatDuration(stats.uptimeMs)
+                val timeStr = SimpleDateFormat("MMM d, yyyy · h:mm a", Locale.US).format(Date())
+                val intervalLabel = if (config.reportIntervalMinutes > 0) {
+                    "Every ${config.reportIntervalMinutes}m"
+                } else {
+                    "Manual"
+                }
 
-                val cpuBar = buildBar(telemetry.cpuPercent)
-                val ramBar = buildBar(telemetry.ramPercent)
-                val ramStr = String.format(Locale.US, "%.1f / %.1f GB", telemetry.usedRamGb, telemetry.totalRamGb)
+                val cpuBar = buildBar(stats.cpuPercent)
+                val ramBar = buildBar(stats.ramPercent)
+                val ramStr = String.format(Locale.US, "%.1f / %.1f GB", stats.usedRamGb, stats.totalRamGb)
 
-                val clientsBlock = buildString {
+                val clonesBlock = buildString {
                     if (clones.isEmpty() && sessions.isEmpty()) {
-                        append("⚫ No clones configured")
+                        append("⚫ No clones added yet")
                     } else {
                         val allKeys = (clones.map { it.instanceKey } + sessions.keys).distinct()
                         allKeys.forEach { key ->
@@ -130,76 +114,95 @@ object DiscordAlertSender {
                             if (s != null) {
                                 val runDur = SystemTelemetry.formatDuration(System.currentTimeMillis() - s.startedAtMs)
                                 val ramMb = if (s.memoryMb > 0) s.memoryMb else SystemTelemetry.sampleCloneRamMb(context, s.userId)
-                                val ramPct = if (telemetry.totalRamGb > 0f) {
-                                    String.format(Locale.US, "%.1f%%", (ramMb / (telemetry.totalRamGb * 1024f)) * 100f)
-                                } else "0.0%"
-                                appendLine("🟢 **$label**: Running • ⏱ $runDur")
-                                appendLine("└▸ Slot #${s.userId + 1} • $ramMb MB • $ramPct")
+                                appendLine("🟢 **$label** — Running · `$runDur` · `$ramMb MB`")
                             } else {
-                                appendLine("⚫ **$label**: Idle")
-                                appendLine("└▸ Slot #${(c?.userId ?: 0) + 1} • 0 MB • 0.0%")
+                                appendLine("⚫ **$label** — Idle")
                             }
                         }
                     }
                 }.trimEnd()
 
-                val description = buildString {
-                    appendLine("**$nickname** • Running **$runningCount/$totalCount** • ⏱ Uptime **$uptimeStr**")
-                    appendLine()
-                    appendLine("❖ **System Telemetry**")
-                    appendLine("```")
-                    appendLine("CPU  $cpuBar  ${telemetry.cpuPercent}% (${telemetry.cpuCores} cores)")
-                    appendLine("RAM  $ramBar  ${telemetry.ramPercent}% ($ramStr)")
-                    appendLine("```")
-                    appendLine("❖ **Active Clients**")
-                    append(clientsBlock)
+                val headerBlock = "### Live Report\n**$nickname** · **$runningCount / $totalCount** Running · Up **$uptimeStr**"
+                val perfBlock = buildString {
+                    appendLine("**Performance**")
+                    appendLine("`CPU` `$cpuBar` **${stats.cpuPercent}%** · ${stats.cpuCores} Cores")
+                    append("`RAM` `$ramBar` **${stats.ramPercent}%** · $ramStr")
                 }
+                val clonesSection = "**Clones**\n$clonesBlock"
+                val footerBlock = "-# NexusClone · $intervalLabel · $timeStr"
 
-                val screenshotBytes = if (config.includeScreenshot) {
-                    buildCompositeScreenshot(sessions.values.toList())
-                } else null
-
-                val bannerEmbed = JSONObject().apply {
-                    put("color", 0xE5E7EB)
-                    put("image", JSONObject().put("url", BANNER_URL))
-                }
-
-                val reportEmbed = JSONObject().apply {
-                    put("title", "NexusClone • Live Report")
-                    put("description", description)
-                    put("color", if (runningCount > 0) 0x3BA55D else 0x7B8CFF)
-                    if (screenshotBytes != null) {
-                        put("image", JSONObject().put("url", "attachment://live_report.png"))
-                    }
-                    val intervalLabel = if (config.reportIntervalMinutes > 0) "Every ${config.reportIntervalMinutes}m" else "Manual"
-                    put("footer", JSONObject().put("text", "NexusClone • $intervalLabel | $timeStr"))
-                }
-
-                val payload = JSONObject().apply {
+                // Primary: Discord Components V2 single unified card (banner at top + crisp dividers)
+                val v2Payload = JSONObject().apply {
                     put("username", "NexusClone")
-                    put("embeds", JSONArray().put(bannerEmbed).put(reportEmbed))
-                }
-
-                val request = if (screenshotBytes != null) {
-                    val multipart = MultipartBody.Builder()
-                        .setType(MultipartBody.FORM)
-                        .addFormDataPart("payload_json", payload.toString())
-                        .addFormDataPart(
-                            "files[0]",
-                            "live_report.png",
-                            screenshotBytes.toRequestBody(PNG_MEDIA)
+                    put("avatar_url", AVATAR_URL)
+                    put("flags", IS_COMPONENTS_V2)
+                    put(
+                        "components",
+                        JSONArray().put(
+                            JSONObject().apply {
+                                put("type", 17) // Container
+                                put("accent_color", ACCENT_CHROME)
+                                put(
+                                    "components",
+                                    JSONArray()
+                                        .put(mediaGallery(BANNER_URL))
+                                        .put(separator())
+                                        .put(textDisplay(headerBlock))
+                                        .put(separator())
+                                        .put(textDisplay(perfBlock))
+                                        .put(separator())
+                                        .put(textDisplay(clonesSection))
+                                        .put(separator())
+                                        .put(textDisplay(footerBlock))
+                                )
+                            }
                         )
-                        .build()
-                    Request.Builder().url(config.webhookUrl.trim()).post(multipart).build()
-                } else {
-                    Request.Builder()
-                        .url(config.webhookUrl.trim())
-                        .post(payload.toString().toRequestBody(JSON_MEDIA))
-                        .build()
+                    )
                 }
 
-                client.newCall(request).execute().use { resp ->
-                    if (!resp.isSuccessful) error("Discord HTTP ${resp.code}")
+                val v2Url = if (rawUrl.contains("?")) "$rawUrl&with_components=true" else "$rawUrl?with_components=true"
+                val v2Req = Request.Builder()
+                    .url(v2Url)
+                    .post(v2Payload.toString().toRequestBody(JSON_MEDIA))
+                    .build()
+
+                val v2Success = client.newCall(v2Req).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        true
+                    } else if (resp.code == 400) {
+                        false // Fallback to single classic embed if webhook proxy doesn't support V2
+                    } else {
+                        error("Discord HTTP ${resp.code}")
+                    }
+                }
+
+                if (!v2Success) {
+                    val fallbackDesc = buildString {
+                        appendLine("**$nickname** · **$runningCount / $totalCount** Running · Up **$uptimeStr**")
+                        appendLine()
+                        appendLine(perfBlock)
+                        appendLine()
+                        append(clonesSection)
+                    }
+                    val classicEmbed = JSONObject().apply {
+                        put("title", "Live Report")
+                        put("description", fallbackDesc)
+                        put("color", ACCENT_CHROME)
+                        put("image", JSONObject().put("url", BANNER_URL))
+                        put("footer", JSONObject().put("text", "NexusClone · $intervalLabel · $timeStr"))
+                    }
+                    val fallbackPayload = JSONObject().apply {
+                        put("username", "NexusClone")
+                        put("avatar_url", AVATAR_URL)
+                        put("embeds", JSONArray().put(classicEmbed))
+                    }
+                    val fallbackReq = Request.Builder()
+                        .url(rawUrl)
+                        .post(fallbackPayload.toString().toRequestBody(JSON_MEDIA))
+                        .build()
+                    client.newCall(fallbackReq).execute().use { resp ->
+                        if (!resp.isSuccessful) error("Discord HTTP ${resp.code}")
+                    }
                 }
             }
         }
@@ -208,69 +211,29 @@ object DiscordAlertSender {
         return sendLiveReport(context, config)
     }
 
+    private fun mediaGallery(url: String): JSONObject = JSONObject().apply {
+        put("type", 12) // MediaGallery
+        put(
+            "items",
+            JSONArray().put(
+                JSONObject().put("media", JSONObject().put("url", url))
+            )
+        )
+    }
+
+    private fun textDisplay(content: String): JSONObject = JSONObject().apply {
+        put("type", 10) // TextDisplay
+        put("content", content)
+    }
+
+    private fun separator(): JSONObject = JSONObject().apply {
+        put("type", 14) // Separator
+        put("divider", true)
+        put("spacing", 1)
+    }
+
     private fun buildBar(percent: Int): String {
         val filled = (percent.coerceIn(0, 100) / 10).coerceIn(0, 10)
         return "▰".repeat(filled) + "▱".repeat(10 - filled)
-    }
-
-    private fun buildCompositeScreenshot(sessions: List<LiveSessionState>): ByteArray? {
-        val frames = sessions.mapNotNull { s -> s.lastFrame?.takeIf { !it.isRecycled } }
-        if (frames.isEmpty()) return null
-        return runCatching {
-            val cols = if (frames.size == 1) 1 else 2
-            val rows = (frames.size + cols - 1) / cols
-            val tileW = 420
-            val tileH = 260
-            val pad = 8
-            val totalW = cols * tileW + (cols + 1) * pad
-            val totalH = rows * tileH + (rows + 1) * pad
-            val out = Bitmap.createBitmap(totalW, totalH, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(out)
-            canvas.drawColor(Color.parseColor("#181A24"))
-            frames.forEachIndexed { idx, bmp ->
-                val r = idx / cols
-                val c = idx % cols
-                val left = pad + c * (tileW + pad)
-                val top = pad + r * (tileH + pad)
-                val scale = minOf(tileW.toFloat() / bmp.width, tileH.toFloat() / bmp.height)
-                val dw = (bmp.width * scale).toInt()
-                val dh = (bmp.height * scale).toInt()
-                val dl = left + (tileW - dw) / 2
-                val dt = top + (tileH - dh) / 2
-                canvas.drawBitmap(bmp, null, Rect(dl, dt, dl + dw, dt + dh), null)
-            }
-            val baos = ByteArrayOutputStream()
-            out.compress(Bitmap.CompressFormat.PNG, 90, baos)
-            out.recycle()
-            baos.toByteArray()
-        }.getOrNull()
-    }
-
-    private fun sendSimpleEmbed(
-        webhookUrl: String,
-        deviceNickname: String,
-        title: String,
-        description: String,
-        color: Int
-    ): Result<Unit> {
-        return runCatching {
-            val embed = JSONObject().apply {
-                put("title", title)
-                put("description", description)
-                put("color", color)
-                put("footer", JSONObject().put("text", "NexusClone • $deviceNickname"))
-            }
-            val payload = JSONObject().apply {
-                put("username", "NexusClone")
-                put("embeds", JSONArray().put(embed))
-            }
-            val req = Request.Builder()
-                .url(webhookUrl.trim())
-                .post(payload.toString().toRequestBody(JSON_MEDIA))
-                .build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error("Discord HTTP ${resp.code}")
-            }
-        }
     }
 }

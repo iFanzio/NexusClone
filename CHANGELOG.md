@@ -2,6 +2,14 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v1.1.2] - 2026-12-26
+
+### Discord Live Report Overhaul
+- **Live Report Only (No Session Spam):** Removed automatic session join/launch/OCR webhook spam — Discord now only receives scheduled or manual Live Reports.
+- **Fishy Studios–Style Single-Card Layout (Discord Components V2):** Unified the entire report into one clean monochrome container (`accent_color: #E5E7EB`) with the thin 3D **NEXUS CLONE** banner embedded right at the top, crisp hairline dividers (`Separator`), clean `### Live Report` header, inline pill stats, and a muted `-#` footer.
+- **Automatic Webhook Name & Profile Logo:** Webhooks now automatically post as **NexusClone** with the new frosted pearl-white & obsidian monochrome **NexusClone** circular profile avatar.
+- **Removed Screenshots & Cleaner Wording:** Removed composite screenshot attachments and replaced clunky labels (`System Telemetry`, `Active Clients`) with simple, readable **Performance** and **Clones** sections.
+
 ## [v1.1.1] - 2026-12-26
 
 ### Bug Fixes

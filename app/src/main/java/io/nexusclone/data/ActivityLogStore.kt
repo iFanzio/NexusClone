@@ -1,7 +1,6 @@
 package io.nexusclone.data
 
 import android.content.Context
-import io.nexusclone.recovery.DiscordAlertSender
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,9 +37,6 @@ object ActivityLogStore {
         _logs.value = updated
         if (::prefs.isInitialized) {
             prefs.saveLogs(updated)
-            if (dispatchDiscord) {
-                DiscordAlertSender.dispatchIfEnabled(prefs.loadDiscordConfig(), entry)
-            }
         }
     }
 

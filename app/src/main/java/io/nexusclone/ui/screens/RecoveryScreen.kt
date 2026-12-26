@@ -292,12 +292,9 @@ private fun DiscordReportsTab(
         item {
             HudCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Interval Live Reports", color = HudColors.HeadingInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    ToggleRow("Enable Discord Reports", "Posts NEXUS CLONE 3D banner, CPU/RAM telemetry & client status", discord.enabled) {
+                    Text("Discord Live Reports", color = HudColors.HeadingInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    ToggleRow("Enable Live Reports", "Sends scheduled Live Report cards with device performance & clone status", discord.enabled) {
                         discord = discord.copy(enabled = it)
-                    }
-                    ToggleRow("Attach Live Screenshot", "Stitches running Live previews into the Discord report embed", discord.includeScreenshot) {
-                        discord = discord.copy(includeScreenshot = it)
                     }
 
                     Text("Report Interval", color = HudColors.TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
