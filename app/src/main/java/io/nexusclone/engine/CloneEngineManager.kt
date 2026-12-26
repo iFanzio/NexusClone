@@ -148,24 +148,51 @@ object CloneEngineManager {
         }
     }
 
-    suspend fun installFromApkUri(uri: Uri): Result<Pair<String, Int>> = withContext(Dispatchers.IO) {
+    suspend fun cloneInstalledAppBulk(
+        packageName: String,
+        count: Int
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val safeCount = count.coerceIn(1, 10)
+            var created = 0
+            repeat(safeCount) {
+                val res = cloneInstalledApp(packageName, coverExisting = false)
+                if (res.isSuccess) created++
+            }
+            if (created == 0) error("Failed to clone $packageName")
+            created
+        }
+    }
+
+    suspend fun installFromApkUri(uri: Uri, count: Int = 1): Result<Pair<String, Int>> = withContext(Dispatchers.IO) {
         runCatching {
             val core = BlackBoxCore.get()
-            val users = core.users.map { it.id }.ifEmpty { listOf(0) }
-            val targetUser = users.firstOrNull() ?: 0
-            ensureUserExists(targetUser)
-            val res = core.installPackageAsUser(uri, targetUser)
-            if (!res.success) {
-                error(res.msg ?: "APK install failed")
+            val safeCount = count.coerceIn(1, 10)
+            var lastPkg = "unknown"
+            var created = 0
+            repeat(safeCount) { idx ->
+                val targetUser = if (idx == 0 && lastPkg == "unknown") {
+                    val users = core.users.map { it.id }.ifEmpty { listOf(0) }
+                    users.firstOrNull() ?: 0
+                } else {
+                    findNextFreeUserId(lastPkg)
+                }
+                ensureUserExists(targetUser)
+                val res = core.installPackageAsUser(uri, targetUser)
+                if (res.success) {
+                    lastPkg = res.packageName ?: lastPkg
+                    created++
+                } else if (created == 0) {
+                    error(res.msg ?: "APK install failed")
+                }
             }
-            val pkg = res.packageName ?: "unknown"
             ActivityLogStore.log(
                 LogEventType.SESSION,
-                "Installed APK ($pkg) into Instance #${targetUser + 1}",
-                instanceKey = "$pkg#$targetUser",
-                instanceLabel = pkg
+                "Installed APK ($lastPkg) into $created instance(s)",
+                instanceKey = "$lastPkg#0",
+                instanceLabel = lastPkg
             )
-            pkg to targetUser
+            lastPkg to created
         }
     }
 

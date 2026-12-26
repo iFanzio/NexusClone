@@ -41,6 +41,26 @@ object CloneFileManager {
         return candidates.firstOrNull { it.exists() } ?: File(ext, "Delta/Autoexecute").apply { mkdirs() }
     }
 
+    fun getExecutorWorkspaceDir(userId: Int): File {
+        val ext = getExternalRoot(userId)
+        val candidates = listOf(
+            File(ext, "Delta/Workspace"),
+            File(ext, "Delta/workspace"),
+            File(ext, "Android/data/com.roblox.client/files/Delta/Workspace")
+        )
+        return candidates.firstOrNull { it.exists() } ?: File(ext, "Delta/Workspace").apply { mkdirs() }
+    }
+
+    fun getExecutorConfigsDir(userId: Int): File {
+        val ext = getExternalRoot(userId)
+        val candidates = listOf(
+            File(ext, "Delta/Configs"),
+            File(ext, "Delta/configs"),
+            File(ext, "Android/data/com.roblox.client/files/Delta/Configs")
+        )
+        return candidates.firstOrNull { it.exists() } ?: File(ext, "Delta/Configs").apply { mkdirs() }
+    }
+
     fun listFiles(dir: File): List<CloneFileItem> {
         if (!dir.exists() || !dir.isDirectory) return emptyList()
         return (dir.listFiles() ?: emptyArray())
@@ -84,6 +104,43 @@ object CloneFileManager {
         return ok
     }
 
+    /**
+     * Finds which other clones also have the exact same relative file (e.g. a shared autoexec script).
+     */
+    fun findMatchingClones(
+        relativeSubPath: String,
+        useExternal: Boolean,
+        allClones: List<CloneInstance>
+    ): List<CloneInstance> {
+        return allClones.filter { inst ->
+            val base = if (useExternal) getExternalRoot(inst.userId) else getInternalRoot(inst.packageName, inst.userId)
+            File(base, relativeSubPath).exists()
+        }
+    }
+
+    /**
+     * Deletes a file from all specified clones (bulk delete for Autoexecute / Workspace scripts).
+     */
+    suspend fun deleteFileAcrossClones(
+        relativeSubPath: String,
+        useExternal: Boolean,
+        targetClones: List<CloneInstance>
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            var removed = 0
+            for (inst in targetClones) {
+                val base = if (useExternal) getExternalRoot(inst.userId) else getInternalRoot(inst.packageName, inst.userId)
+                val target = File(base, relativeSubPath)
+                if (target.exists()) {
+                    val ok = if (target.isDirectory) target.deleteRecursively() else target.delete()
+                    if (ok) removed++
+                }
+            }
+            ActivityLogStore.log(LogEventType.FILES, "Deleted $relativeSubPath from $removed clone(s)")
+            removed
+        }
+    }
+
     suspend fun importUriToDir(context: Context, uri: Uri, destDir: File, fallbackName: String): Result<File> =
         withContext(Dispatchers.IO) {
             runCatching {
@@ -98,9 +155,6 @@ object CloneFileManager {
             }
         }
 
-    /**
-     * Copies a file (e.g. an autoexec Lua script or config) into the same relative path across all clones.
-     */
     suspend fun copyFileToAllClones(
         sourceFile: File,
         relativeSubPath: String,

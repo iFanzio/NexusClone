@@ -55,6 +55,11 @@ class NexusPrefs(context: Context) {
             ?: ThemePalette.FISHY_SLATE
         set(value) = prefs.edit().putString("theme_palette", value.name).apply()
 
+    var screenOrientationMode: ScreenOrientationMode
+        get() = ScreenOrientationMode.entries.find { it.name == prefs.getString("screen_orientation_mode", null) }
+            ?: ScreenOrientationMode.AUTO
+        set(value) = prefs.edit().putString("screen_orientation_mode", value.name).apply()
+
     var preferForegroundFallback: Boolean
         get() = prefs.getBoolean("foreground_fallback", false)
         set(value) = prefs.edit().putBoolean("foreground_fallback", value).apply()
@@ -71,6 +76,29 @@ class NexusPrefs(context: Context) {
     var wirelessAdbPort: Int
         get() = prefs.getInt("adb_port", 0)
         set(value) = prefs.edit().putInt("adb_port", value).apply()
+
+    fun loadInstanceSettings(instanceKey: String): InstanceSettings {
+        val raw = prefs.getString("instance_settings_json", null) ?: return InstanceSettings()
+        return runCatching {
+            val obj = JSONObject(raw).optJSONObject(instanceKey) ?: return InstanceSettings()
+            InstanceSettings(
+                cpuLimit = CpuLimitLevel.entries.find { it.name == obj.optString("cpuLimit") }
+                    ?: CpuLimitLevel.OFF,
+                muteAudio = obj.optBoolean("muteAudio", false)
+            )
+        }.getOrDefault(InstanceSettings())
+    }
+
+    fun saveInstanceSettings(instanceKey: String, settings: InstanceSettings) {
+        val root = runCatching {
+            JSONObject(prefs.getString("instance_settings_json", "{}") ?: "{}")
+        }.getOrDefault(JSONObject())
+        root.put(instanceKey, JSONObject().apply {
+            put("cpuLimit", settings.cpuLimit.name)
+            put("muteAudio", settings.muteAudio)
+        })
+        prefs.edit().putString("instance_settings_json", root.toString()).apply()
+    }
 
     fun loadRecoveryConfig(): RecoveryConfig {
         val raw = prefs.getString("recovery_config_json", null) ?: return RecoveryConfig()
@@ -91,10 +119,27 @@ class NexusPrefs(context: Context) {
                     )
                 }
             }
+            val sharedPoints = buildList {
+                val arr = obj.optJSONArray("sharedAutoClickPoints")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val p = arr.getJSONObject(i)
+                        add(
+                            AutoClickPoint(
+                                x = p.optDouble("x", 0.5).toFloat().coerceIn(0.02f, 0.98f),
+                                y = p.optDouble("y", 0.5).toFloat().coerceIn(0.02f, 0.98f),
+                                label = p.optString("label", "Point ${i + 1}")
+                            )
+                        )
+                    }
+                }
+            }.ifEmpty { listOf(AutoClickPoint(0.5f, 0.5f, "Point 1")) }
+
             RecoveryConfig(
                 masterEnabled = obj.optBoolean("masterEnabled", false),
                 autoJoinOnLaunch = obj.optBoolean("autoJoinOnLaunch", true),
                 autoJoinDelaySeconds = obj.optInt("autoJoinDelaySeconds", 8).coerceIn(2, 30),
+                robloxLogDetectionEnabled = obj.optBoolean("robloxLogDetectionEnabled", true),
                 ocrDisconnectEnabled = obj.optBoolean("ocrDisconnectEnabled", true),
                 unchangedScreenEnabled = obj.optBoolean("unchangedScreenEnabled", true),
                 unchangedScreenMinutes = obj.optInt("unchangedScreenMinutes", 5).coerceIn(1, 60),
@@ -103,6 +148,10 @@ class NexusPrefs(context: Context) {
                 scheduledRestartMinutes = obj.optInt("scheduledRestartMinutes", 0).coerceAtLeast(0),
                 networkRecoveryEnabled = obj.optBoolean("networkRecoveryEnabled", true),
                 lowMemoryPauseMb = obj.optInt("lowMemoryPauseMb", 450).coerceIn(128, 4096),
+                safeAutoTapEnabled = obj.optBoolean("safeAutoTapEnabled", true),
+                shareAutoClickPoints = obj.optBoolean("shareAutoClickPoints", false),
+                sharedAutoClickPoints = sharedPoints,
+                sharedAutoClickIntervalMs = obj.optLong("sharedAutoClickIntervalMs", 1000L).coerceIn(100L, 600_000L),
                 targets = targetsMap
             )
         }.getOrDefault(RecoveryConfig())
@@ -113,6 +162,7 @@ class NexusPrefs(context: Context) {
             put("masterEnabled", config.masterEnabled)
             put("autoJoinOnLaunch", config.autoJoinOnLaunch)
             put("autoJoinDelaySeconds", config.autoJoinDelaySeconds)
+            put("robloxLogDetectionEnabled", config.robloxLogDetectionEnabled)
             put("ocrDisconnectEnabled", config.ocrDisconnectEnabled)
             put("unchangedScreenEnabled", config.unchangedScreenEnabled)
             put("unchangedScreenMinutes", config.unchangedScreenMinutes)
@@ -121,6 +171,18 @@ class NexusPrefs(context: Context) {
             put("scheduledRestartMinutes", config.scheduledRestartMinutes)
             put("networkRecoveryEnabled", config.networkRecoveryEnabled)
             put("lowMemoryPauseMb", config.lowMemoryPauseMb)
+            put("safeAutoTapEnabled", config.safeAutoTapEnabled)
+            put("shareAutoClickPoints", config.shareAutoClickPoints)
+            put("sharedAutoClickIntervalMs", config.sharedAutoClickIntervalMs)
+            val ptsArr = JSONArray()
+            config.sharedAutoClickPoints.forEach { p ->
+                ptsArr.put(JSONObject().apply {
+                    put("x", p.x.toDouble())
+                    put("y", p.y.toDouble())
+                    put("label", p.label)
+                })
+            }
+            put("sharedAutoClickPoints", ptsArr)
             val targetsObj = JSONObject()
             config.targets.forEach { (k, v) ->
                 targetsObj.put(k, JSONObject().apply {
@@ -141,11 +203,14 @@ class NexusPrefs(context: Context) {
             deviceNickname = prefs.getString("discord_nickname", android.os.Build.MODEL ?: "Android")
                 ?: (android.os.Build.MODEL ?: "Android"),
             reportIntervalMinutes = prefs.getInt("discord_report_interval", 15).coerceAtLeast(0),
-            includeScreenshot = prefs.getBoolean("discord_include_screenshot", true),
-            notifySession = prefs.getBoolean("discord_notify_session", true),
-            notifyRecovery = prefs.getBoolean("discord_notify_recovery", true),
-            notifyOcr = prefs.getBoolean("discord_notify_ocr", true),
-            notifyErrors = prefs.getBoolean("discord_notify_errors", true)
+            includeScreenshot = false,
+            notifySession = false,
+            notifyRecovery = false,
+            notifyOcr = false,
+            notifyErrors = prefs.getBoolean("discord_notify_errors", true),
+            alertOnAccountIssue = prefs.getBoolean("discord_alert_account", true),
+            alertOnDisconnect = prefs.getBoolean("discord_alert_disconnect", true),
+            spoilerAccountNames = prefs.getBoolean("discord_spoiler_names", true)
         )
     }
 
@@ -155,11 +220,11 @@ class NexusPrefs(context: Context) {
             .putString("discord_webhook_url", config.webhookUrl.trim())
             .putString("discord_nickname", config.deviceNickname.trim())
             .putInt("discord_report_interval", config.reportIntervalMinutes.coerceAtLeast(0))
-            .putBoolean("discord_include_screenshot", config.includeScreenshot)
-            .putBoolean("discord_notify_session", config.notifySession)
-            .putBoolean("discord_notify_recovery", config.notifyRecovery)
-            .putBoolean("discord_notify_ocr", config.notifyOcr)
+            .putBoolean("discord_include_screenshot", false)
             .putBoolean("discord_notify_errors", config.notifyErrors)
+            .putBoolean("discord_alert_account", config.alertOnAccountIssue)
+            .putBoolean("discord_alert_disconnect", config.alertOnDisconnect)
+            .putBoolean("discord_spoiler_names", config.spoilerAccountNames)
             .apply()
     }
 
@@ -212,12 +277,17 @@ class NexusPrefs(context: Context) {
                     val o = arr.getJSONObject(i)
                     add(
                         CookieSessionEntry(
-                            id = o.optString("id"),
-                            accountLabel = o.optString("accountLabel"),
-                            instanceKey = o.optString("instanceKey"),
-                            cookiePreview = o.optString("cookiePreview"),
-                            encryptedCookie = o.optString("encryptedCookie"),
-                            savedAtMs = o.optLong("savedAtMs", System.currentTimeMillis())
+                            id = o.getString("id"),
+                            accountLabel = o.optString("label", "Roblox Account"),
+                            instanceKey = o.optString("key", ""),
+                            cookiePreview = o.optString("preview", "***"),
+                            encryptedCookie = o.getString("enc"),
+                            savedAtMs = o.optLong("ts", System.currentTimeMillis()),
+                            robloxUserId = o.optLong("uid", 0L),
+                            healthStatus = AccountHealthStatus.entries.find { it.name == o.optString("health") }
+                                ?: AccountHealthStatus.UNKNOWN,
+                            statusNote = o.optString("note", ""),
+                            lastCheckedMs = o.optLong("checked", 0L)
                         )
                     )
                 }
@@ -230,11 +300,15 @@ class NexusPrefs(context: Context) {
         entries.forEach { e ->
             arr.put(JSONObject().apply {
                 put("id", e.id)
-                put("accountLabel", e.accountLabel)
-                put("instanceKey", e.instanceKey)
-                put("cookiePreview", e.cookiePreview)
-                put("encryptedCookie", e.encryptedCookie)
-                put("savedAtMs", e.savedAtMs)
+                put("label", e.accountLabel)
+                put("key", e.instanceKey)
+                put("preview", e.cookiePreview)
+                put("enc", e.encryptedCookie)
+                put("ts", e.savedAtMs)
+                put("uid", e.robloxUserId)
+                put("health", e.healthStatus.name)
+                put("note", e.statusNote)
+                put("checked", e.lastCheckedMs)
             })
         }
         prefs.edit().putString("cookie_sessions_json", arr.toString()).apply()

@@ -24,6 +24,40 @@ enum class ThemePalette(val label: String) {
     CRIMSON_OBSIDIAN("Crimson")
 }
 
+enum class ScreenOrientationMode(val label: String) {
+    AUTO("Auto"),
+    PORTRAIT("Portrait"),
+    LANDSCAPE("Landscape")
+}
+
+enum class CpuLimitLevel(val label: String, val niceValue: Int, val fpsDivisor: Int) {
+    OFF("Off", 0, 1),
+    LOW("Low", 10, 2),
+    STRICT("Strict", 19, 4)
+}
+
+enum class InstanceStatus(val label: String) {
+    STARTING("Starting"),
+    JOINING("Joining"),
+    IN_GAME("In game"),
+    TELEPORTING("Teleporting"),
+    DISCONNECTED("Disconnected"),
+    OFFLINE("No network"),
+    LOCKED("Locked"),
+    BANNED("Banned"),
+    SIGNED_OUT("Signed out"),
+    UPDATE_REQUIRED("Update Roblox")
+}
+
+enum class AccountHealthStatus(val label: String) {
+    UNKNOWN("Unchecked"),
+    ACTIVE("Active"),
+    WARNED("Warned"),
+    LOCKED("Locked"),
+    BANNED("Banned"),
+    SIGNED_OUT("Signed out")
+}
+
 enum class DisplayPreset(
     val label: String,
     val width: Int,
@@ -51,6 +85,17 @@ data class ResolvedDisplaySpec(
     val height: Int,
     val dpi: Int,
     val fps: Int
+)
+
+data class AutoClickPoint(
+    val x: Float,
+    val y: Float,
+    val label: String = ""
+)
+
+data class InstanceSettings(
+    val cpuLimit: CpuLimitLevel = CpuLimitLevel.OFF,
+    val muteAudio: Boolean = false
 )
 
 enum class LogEventType(val label: String) {
@@ -103,11 +148,18 @@ data class LiveSessionState(
     val startedAtMs: Long = System.currentTimeMillis(),
     val memoryMb: Int = 0,
     val statusText: String = "Live",
+    val instanceStatus: InstanceStatus = InstanceStatus.IN_GAME,
     val lastOcrText: String = "",
     val autoClickEnabled: Boolean = false,
     val autoClickX: Float = 0.5f,
     val autoClickY: Float = 0.5f,
-    val autoClickIntervalMs: Long = 1000L
+    val autoClickPoints: List<AutoClickPoint> = listOf(AutoClickPoint(0.5f, 0.5f, "Point 1")),
+    val autoClickIntervalMs: Long = 1000L,
+    val shareAutoClickAll: Boolean = false,
+    val safeAutoTap: Boolean = true,
+    val cpuLimit: CpuLimitLevel = CpuLimitLevel.OFF,
+    val muteAudio: Boolean = false,
+    val lastUserTouchMs: Long = 0L
 )
 
 data class SystemTelemetrySnapshot(
@@ -131,6 +183,7 @@ data class RecoveryConfig(
     val masterEnabled: Boolean = false,
     val autoJoinOnLaunch: Boolean = true,
     val autoJoinDelaySeconds: Int = 8,
+    val robloxLogDetectionEnabled: Boolean = true,
     val ocrDisconnectEnabled: Boolean = true,
     val unchangedScreenEnabled: Boolean = true,
     val unchangedScreenMinutes: Int = 5,
@@ -139,6 +192,10 @@ data class RecoveryConfig(
     val scheduledRestartMinutes: Int = 0,
     val networkRecoveryEnabled: Boolean = true,
     val lowMemoryPauseMb: Int = 450,
+    val safeAutoTapEnabled: Boolean = true,
+    val shareAutoClickPoints: Boolean = false,
+    val sharedAutoClickPoints: List<AutoClickPoint> = listOf(AutoClickPoint(0.5f, 0.5f, "Point 1")),
+    val sharedAutoClickIntervalMs: Long = 1000L,
     val targets: Map<String, RecoveryTarget> = emptyMap()
 )
 
@@ -147,11 +204,14 @@ data class DiscordAlertConfig(
     val webhookUrl: String = "",
     val deviceNickname: String = android.os.Build.MODEL ?: "Android",
     val reportIntervalMinutes: Int = 15, // 0 = off, 5 / 10 / 15 / 30 / 60
-    val includeScreenshot: Boolean = true,
-    val notifySession: Boolean = true,
-    val notifyRecovery: Boolean = true,
-    val notifyOcr: Boolean = true,
-    val notifyErrors: Boolean = true
+    val includeScreenshot: Boolean = false,
+    val notifySession: Boolean = false,
+    val notifyRecovery: Boolean = false,
+    val notifyOcr: Boolean = false,
+    val notifyErrors: Boolean = true,
+    val alertOnAccountIssue: Boolean = true,
+    val alertOnDisconnect: Boolean = true,
+    val spoilerAccountNames: Boolean = true
 )
 
 data class ActivityLogEntry(
@@ -170,7 +230,11 @@ data class CookieSessionEntry(
     val instanceKey: String,
     val cookiePreview: String,
     val encryptedCookie: String,
-    val savedAtMs: Long = System.currentTimeMillis()
+    val savedAtMs: Long = System.currentTimeMillis(),
+    val robloxUserId: Long = 0L,
+    val healthStatus: AccountHealthStatus = AccountHealthStatus.UNKNOWN,
+    val statusNote: String = "",
+    val lastCheckedMs: Long = 0L
 )
 
 data class BackupArchiveInfo(

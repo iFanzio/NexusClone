@@ -13,9 +13,13 @@ import android.view.KeyEvent
 import android.view.Surface
 import io.nexusclone.controls.ControlsBridge
 import io.nexusclone.data.ActivityLogStore
+import io.nexusclone.data.AutoClickPoint
 import io.nexusclone.data.CloneInstance
 import io.nexusclone.data.ControlsMode
+import io.nexusclone.data.CpuLimitLevel
 import io.nexusclone.data.DisplayPreset
+import io.nexusclone.data.InstanceSettings
+import io.nexusclone.data.InstanceStatus
 import io.nexusclone.data.LiveSessionState
 import io.nexusclone.data.LogEventType
 import io.nexusclone.data.NexusPrefs
@@ -133,6 +137,14 @@ object LiveDisplayManager {
         val displayId = vd.display?.displayId ?: -1
         holders[key] = ActiveHolder(vd, reader, thread, handler)
 
+        val instSettings = prefs.loadInstanceSettings(key)
+        val recCfg = prefs.loadRecoveryConfig()
+        val initialPoints = if (recCfg.shareAutoClickPoints && recCfg.sharedAutoClickPoints.isNotEmpty()) {
+            recCfg.sharedAutoClickPoints
+        } else {
+            listOf(AutoClickPoint(0.5f, 0.5f, "Point 1"))
+        }
+
         updateSession(
             LiveSessionState(
                 instanceKey = key,
@@ -145,9 +157,30 @@ object LiveDisplayManager {
                 preset = preset,
                 spec = spec,
                 memoryMb = SystemTelemetry.sampleCloneRamMb(context, instance.userId),
-                statusText = "Starting"
+                statusText = "Starting",
+                instanceStatus = InstanceStatus.STARTING,
+                autoClickPoints = initialPoints,
+                autoClickX = initialPoints.first().x,
+                autoClickY = initialPoints.first().y,
+                autoClickIntervalMs = recCfg.sharedAutoClickIntervalMs,
+                shareAutoClickAll = recCfg.shareAutoClickPoints,
+                safeAutoTap = recCfg.safeAutoTapEnabled,
+                cpuLimit = instSettings.cpuLimit,
+                muteAudio = instSettings.muteAudio
             )
         )
+        if (instSettings.cpuLimit != CpuLimitLevel.OFF) {
+            scope.launch {
+                delay(2500L)
+                applyCpuLimitShell(context.packageName, instance.userId, instSettings.cpuLimit)
+            }
+        }
+        if (instSettings.muteAudio) {
+            scope.launch {
+                delay(1500L)
+                applyMuteAudioShell(context.packageName, true)
+            }
+        }
 
         LiveSessionService.ensureRunning(context)
 
@@ -419,6 +452,7 @@ object LiveDisplayManager {
     fun sendTap(instanceKey: String, normX: Float, normY: Float) {
         val cur = _sessions.value[instanceKey] ?: return
         if (!cur.controlModeEnabled || cur.displayId < 0) return
+        updateSession(cur.copy(lastUserTouchMs = System.currentTimeMillis()))
         val (w, h) = getLogicalDisplaySize(instanceKey, cur)
         scope.launch {
             ControlsBridge.injectTap(cur.displayId, normX.coerceIn(0f, 1f) * w, normY.coerceIn(0f, 1f) * h)
@@ -428,6 +462,7 @@ object LiveDisplayManager {
     fun sendSwipe(instanceKey: String, x1: Float, y1: Float, x2: Float, y2: Float) {
         val cur = _sessions.value[instanceKey] ?: return
         if (!cur.controlModeEnabled || cur.displayId < 0) return
+        updateSession(cur.copy(lastUserTouchMs = System.currentTimeMillis()))
         val (w, h) = getLogicalDisplaySize(instanceKey, cur)
         scope.launch {
             ControlsBridge.injectSwipe(
@@ -464,20 +499,149 @@ object LiveDisplayManager {
         scope.launch { ControlsBridge.injectKeyEvent(cur.displayId, KeyEvent.KEYCODE_DEL) }
     }
 
-    // --- Built-in Per-Session Auto Clicker ---
+    fun setInstanceStatus(instanceKey: String, status: InstanceStatus) {
+        val cur = _sessions.value[instanceKey] ?: return
+        if (cur.instanceStatus != status) {
+            updateSession(cur.copy(instanceStatus = status, statusText = status.label))
+        }
+    }
+
+    fun setCpuLimit(context: Context, instanceKey: String, level: CpuLimitLevel) {
+        val prefs = NexusPrefs(context)
+        val existing = prefs.loadInstanceSettings(instanceKey)
+        prefs.saveInstanceSettings(instanceKey, existing.copy(cpuLimit = level))
+        val cur = _sessions.value[instanceKey]
+        if (cur != null) {
+            updateSession(cur.copy(cpuLimit = level))
+            scope.launch { applyCpuLimitShell(context.packageName, cur.userId, level) }
+        }
+    }
+
+    fun setMuteAudio(context: Context, instanceKey: String, muted: Boolean) {
+        val prefs = NexusPrefs(context)
+        val existing = prefs.loadInstanceSettings(instanceKey)
+        prefs.saveInstanceSettings(instanceKey, existing.copy(muteAudio = muted))
+        val cur = _sessions.value[instanceKey]
+        if (cur != null) {
+            updateSession(cur.copy(muteAudio = muted))
+        }
+        val anyUnmuted = _sessions.value.values.any { !it.muteAudio }
+        scope.launch { applyMuteAudioShell(context.packageName, muted && !anyUnmuted) }
+    }
+
+    private suspend fun applyCpuLimitShell(hostPkg: String, userId: Int, level: CpuLimitLevel) {
+        if (ControlsBridge.activeMode.value == ControlsMode.NONE) return
+        val procPattern = "${hostPkg}:p${userId}"
+        ControlsBridge.execShell("for p in \$(pidof $procPattern 2>/dev/null); do renice -n ${level.niceValue} -p \$p 2>/dev/null; done")
+    }
+
+    private suspend fun applyMuteAudioShell(hostPkg: String, mute: Boolean) {
+        if (ControlsBridge.activeMode.value == ControlsMode.NONE) return
+        val mode = if (mute) "ignore" else "allow"
+        ControlsBridge.execShell("cmd appops set $hostPkg PLAY_AUDIO $mode 2>/dev/null")
+    }
+
+    // --- Built-in Multi-Point, Shared & Safe Auto Clicker ---
     fun setAutoClickTarget(instanceKey: String, normX: Float, normY: Float) {
         val cur = _sessions.value[instanceKey] ?: return
+        val nx = normX.coerceIn(0.02f, 0.98f)
+        val ny = normY.coerceIn(0.02f, 0.98f)
+        val updatedPts = listOf(AutoClickPoint(nx, ny, "Point 1"))
+        updateSession(cur.copy(autoClickX = nx, autoClickY = ny, autoClickPoints = updatedPts))
+    }
+
+    fun addAutoClickPoint(context: Context, instanceKey: String, normX: Float, normY: Float) {
+        val cur = _sessions.value[instanceKey] ?: return
+        val nx = normX.coerceIn(0.02f, 0.98f)
+        val ny = normY.coerceIn(0.02f, 0.98f)
+        val newPoint = AutoClickPoint(nx, ny, "Point ${cur.autoClickPoints.size + 1}")
+        val updatedPts = (cur.autoClickPoints + newPoint).takeLast(8)
         updateSession(
             cur.copy(
-                autoClickX = normX.coerceIn(0.02f, 0.98f),
-                autoClickY = normY.coerceIn(0.02f, 0.98f)
+                autoClickX = updatedPts.first().x,
+                autoClickY = updatedPts.first().y,
+                autoClickPoints = updatedPts
             )
         )
+        if (cur.shareAutoClickAll) {
+            syncSharedAutoClickPoints(context, updatedPts, cur.autoClickIntervalMs)
+        }
+    }
+
+    fun clearAutoClickPoints(context: Context, instanceKey: String) {
+        val cur = _sessions.value[instanceKey] ?: return
+        val reset = listOf(AutoClickPoint(0.5f, 0.5f, "Point 1"))
+        updateSession(cur.copy(autoClickX = 0.5f, autoClickY = 0.5f, autoClickPoints = reset))
+        if (cur.shareAutoClickAll) {
+            syncSharedAutoClickPoints(context, reset, cur.autoClickIntervalMs)
+        }
+    }
+
+    fun setShareAutoClickAll(context: Context, instanceKey: String, share: Boolean) {
+        val cur = _sessions.value[instanceKey] ?: return
+        val prefs = NexusPrefs(context)
+        val cfg = prefs.loadRecoveryConfig()
+        prefs.saveRecoveryConfig(
+            cfg.copy(
+                shareAutoClickPoints = share,
+                sharedAutoClickPoints = cur.autoClickPoints,
+                sharedAutoClickIntervalMs = cur.autoClickIntervalMs
+            )
+        )
+        _sessions.value.values.forEach { s ->
+            updateSession(
+                if (share) {
+                    s.copy(
+                        shareAutoClickAll = true,
+                        autoClickPoints = cur.autoClickPoints,
+                        autoClickX = cur.autoClickPoints.firstOrNull()?.x ?: 0.5f,
+                        autoClickY = cur.autoClickPoints.firstOrNull()?.y ?: 0.5f,
+                        autoClickIntervalMs = cur.autoClickIntervalMs
+                    )
+                } else {
+                    s.copy(shareAutoClickAll = false)
+                }
+            )
+        }
+    }
+
+    fun setSafeAutoTap(context: Context, instanceKey: String, safe: Boolean) {
+        val prefs = NexusPrefs(context)
+        val cfg = prefs.loadRecoveryConfig()
+        prefs.saveRecoveryConfig(cfg.copy(safeAutoTapEnabled = safe))
+        _sessions.value.values.forEach { s ->
+            updateSession(s.copy(safeAutoTap = safe))
+        }
+    }
+
+    private fun syncSharedAutoClickPoints(context: Context, points: List<AutoClickPoint>, intervalMs: Long) {
+        val prefs = NexusPrefs(context)
+        val cfg = prefs.loadRecoveryConfig()
+        prefs.saveRecoveryConfig(
+            cfg.copy(
+                shareAutoClickPoints = true,
+                sharedAutoClickPoints = points,
+                sharedAutoClickIntervalMs = intervalMs
+            )
+        )
+        _sessions.value.values.forEach { s ->
+            if (s.shareAutoClickAll) {
+                updateSession(
+                    s.copy(
+                        autoClickPoints = points,
+                        autoClickX = points.firstOrNull()?.x ?: 0.5f,
+                        autoClickY = points.firstOrNull()?.y ?: 0.5f,
+                        autoClickIntervalMs = intervalMs
+                    )
+                )
+            }
+        }
     }
 
     fun setAutoClickInterval(instanceKey: String, intervalMs: Long) {
         val cur = _sessions.value[instanceKey] ?: return
-        updateSession(cur.copy(autoClickIntervalMs = intervalMs.coerceIn(100L, 600_000L)))
+        val clamped = intervalMs.coerceIn(100L, 600_000L)
+        updateSession(cur.copy(autoClickIntervalMs = clamped))
     }
 
     fun toggleAutoClick(instanceKey: String) {
@@ -492,7 +656,7 @@ object LiveDisplayManager {
         updateSession(cur.copy(autoClickEnabled = true))
         ActivityLogStore.log(
             LogEventType.SESSION,
-            "Auto Clicker started (${cur.autoClickIntervalMs}ms interval)",
+            "Auto Clicker started (${cur.autoClickPoints.size} pt, ${cur.autoClickIntervalMs}ms)",
             instanceKey,
             cur.label
         )
@@ -500,9 +664,33 @@ object LiveDisplayManager {
             while (isActive) {
                 val latest = _sessions.value[instanceKey] ?: break
                 if (!latest.autoClickEnabled || latest.displayId < 0) break
-                val (w, h) = getLogicalDisplaySize(instanceKey, latest)
-                ControlsBridge.injectTap(latest.displayId, latest.autoClickX * w, latest.autoClickY * h)
-                delay(latest.autoClickIntervalMs.coerceAtLeast(100L))
+
+                // Safe Auto-Tapping: hold while user is touching or while not safely In Game
+                val userTouching = (System.currentTimeMillis() - latest.lastUserTouchMs) < 3500L
+                val safeState = latest.instanceStatus == InstanceStatus.IN_GAME ||
+                    latest.instanceStatus == InstanceStatus.STARTING
+                val canTap = !latest.safeAutoTap || (!userTouching && safeState)
+
+                if (canTap) {
+                    val (w, h) = getLogicalDisplaySize(instanceKey, latest)
+                    val pts = latest.autoClickPoints.ifEmpty { listOf(AutoClickPoint(latest.autoClickX, latest.autoClickY)) }
+                    for (pt in pts) {
+                        val check = _sessions.value[instanceKey] ?: break
+                        if (!check.autoClickEnabled) break
+                        ControlsBridge.injectTap(check.displayId, pt.x * w, pt.y * h)
+                        if (pts.size > 1) delay(160L)
+                    }
+                }
+
+                // Chunk long delays so toggling off or changing interval responds within <= 1s
+                var remaining = latest.autoClickIntervalMs.coerceAtLeast(100L)
+                while (remaining > 0L && isActive) {
+                    val step = minOf(remaining, 1000L)
+                    delay(step)
+                    remaining -= step
+                    val curCheck = _sessions.value[instanceKey]
+                    if (curCheck == null || !curCheck.autoClickEnabled) break
+                }
             }
         }
     }

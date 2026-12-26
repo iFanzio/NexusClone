@@ -3,6 +3,7 @@ package io.nexusclone.recovery
 import android.content.Context
 import io.nexusclone.data.ActivityLogEntry
 import io.nexusclone.data.DiscordAlertConfig
+import io.nexusclone.data.InstanceStatus
 import io.nexusclone.data.NexusPrefs
 import io.nexusclone.display.LiveDisplayManager
 import io.nexusclone.engine.CloneEngineManager
@@ -28,11 +29,13 @@ import java.util.concurrent.TimeUnit
 
 object DiscordAlertSender {
     private const val BANNER_URL =
-        "https://raw.githubusercontent.com/iFanzio/NexusClone/main/assets/nexus_banner.png?v=112"
+        "https://raw.githubusercontent.com/iFanzio/NexusClone/main/assets/nexus_banner.png?v=200"
     private const val AVATAR_URL =
-        "https://raw.githubusercontent.com/iFanzio/NexusClone/main/assets/nexus_avatar.png?v=112"
+        "https://raw.githubusercontent.com/iFanzio/NexusClone/main/assets/nexus_avatar.png?v=200"
     private const val IS_COMPONENTS_V2 = 1 shl 15 // 32768
     private const val ACCENT_CHROME = 0xE5E7EB
+    private const val ACCENT_CRITICAL = 0xEF4444
+    private const val ACCENT_WARNING = 0xF59E0B
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val client = OkHttpClient.Builder()
@@ -69,13 +72,64 @@ object DiscordAlertSender {
         reportJob = null
     }
 
-    /**
-     * Intentionally disabled: Discord webhooks only receive scheduled/manual Live Reports,
-     * never per-session join/launch/OCR log spam.
-     */
     @Suppress("UNUSED_PARAMETER")
     fun dispatchIfEnabled(config: DiscordAlertConfig, entry: ActivityLogEntry) {
-        // Live Report only
+        // Session join/launch logs are never spammed to Discord.
+    }
+
+    /**
+     * Posts a clean Components V2 Problem Alert ONLY when something goes wrong
+     * (Account Locked/Banned/Warned/Signed Out, or Repeated Disconnects).
+     */
+    fun sendProblemAlert(
+        config: DiscordAlertConfig,
+        title: String,
+        accountName: String,
+        detail: String,
+        isCritical: Boolean = true
+    ) {
+        val rawUrl = config.webhookUrl.trim()
+        if (!config.enabled || rawUrl.isBlank()) return
+        scope.launch {
+            runCatching {
+                val nickname = config.deviceNickname.ifBlank { android.os.Build.MODEL ?: "Android" }
+                val timeStr = SimpleDateFormat("MMM d, yyyy · h:mm a", Locale.US).format(Date())
+                val displayAccount = if (config.spoilerAccountNames) "||$accountName||" else "**$accountName**"
+                val icon = if (isCritical) "🔴" else "🟠"
+                val accent = if (isCritical) ACCENT_CRITICAL else ACCENT_WARNING
+
+                val payload = JSONObject().apply {
+                    put("username", "NexusClone")
+                    put("avatar_url", AVATAR_URL)
+                    put("flags", IS_COMPONENTS_V2)
+                    put(
+                        "components",
+                        JSONArray().put(
+                            JSONObject().apply {
+                                put("type", 17)
+                                put("accent_color", accent)
+                                put(
+                                    "components",
+                                    JSONArray()
+                                        .put(textDisplay("### $icon $title\n**$nickname** · $displayAccount"))
+                                        .put(separator())
+                                        .put(textDisplay(detail))
+                                        .put(separator())
+                                        .put(textDisplay("-# NexusClone Alert · $timeStr"))
+                                )
+                            }
+                        )
+                    )
+                }
+
+                val v2Url = if (rawUrl.contains("?")) "$rawUrl&with_components=true" else "$rawUrl?with_components=true"
+                val req = Request.Builder()
+                    .url(v2Url)
+                    .post(payload.toString().toRequestBody(JSON_MEDIA))
+                    .build()
+                client.newCall(req).execute().close()
+            }
+        }
     }
 
     suspend fun sendLiveReport(context: Context, config: DiscordAlertConfig): Result<Unit> =
@@ -110,13 +164,20 @@ object DiscordAlertSender {
                         allKeys.forEach { key ->
                             val s = sessions[key]
                             val c = clones.find { it.instanceKey == key }
-                            val label = s?.label ?: c?.displayLabel ?: key
+                            val rawLabel = s?.label ?: c?.displayLabel ?: key
+                            val shownLabel = if (config.spoilerAccountNames) "||$rawLabel||" else "**$rawLabel**"
                             if (s != null) {
                                 val runDur = SystemTelemetry.formatDuration(System.currentTimeMillis() - s.startedAtMs)
                                 val ramMb = if (s.memoryMb > 0) s.memoryMb else SystemTelemetry.sampleCloneRamMb(context, s.userId)
-                                appendLine("🟢 **$label** — Running · `$runDur` · `$ramMb MB`")
+                                val dot = when (s.instanceStatus) {
+                                    InstanceStatus.IN_GAME -> "🟢"
+                                    InstanceStatus.TELEPORTING, InstanceStatus.STARTING, InstanceStatus.JOINING -> "🟡"
+                                    InstanceStatus.LOCKED, InstanceStatus.BANNED, InstanceStatus.DISCONNECTED -> "🔴"
+                                    else -> "🟠"
+                                }
+                                appendLine("$dot $shownLabel — ${s.instanceStatus.label} · `$runDur` · `$ramMb MB`")
                             } else {
-                                appendLine("⚫ **$label** — Idle")
+                                appendLine("⚫ $shownLabel — Idle")
                             }
                         }
                     }
@@ -131,7 +192,6 @@ object DiscordAlertSender {
                 val clonesSection = "**Clones**\n$clonesBlock"
                 val footerBlock = "-# NexusClone · $intervalLabel · $timeStr"
 
-                // Primary: Discord Components V2 single unified card (banner at top + crisp dividers)
                 val v2Payload = JSONObject().apply {
                     put("username", "NexusClone")
                     put("avatar_url", AVATAR_URL)
@@ -140,7 +200,7 @@ object DiscordAlertSender {
                         "components",
                         JSONArray().put(
                             JSONObject().apply {
-                                put("type", 17) // Container
+                                put("type", 17)
                                 put("accent_color", ACCENT_CHROME)
                                 put(
                                     "components",
@@ -170,7 +230,7 @@ object DiscordAlertSender {
                     if (resp.isSuccessful) {
                         true
                     } else if (resp.code == 400) {
-                        false // Fallback to single classic embed if webhook proxy doesn't support V2
+                        false
                     } else {
                         error("Discord HTTP ${resp.code}")
                     }
@@ -212,22 +272,17 @@ object DiscordAlertSender {
     }
 
     private fun mediaGallery(url: String): JSONObject = JSONObject().apply {
-        put("type", 12) // MediaGallery
-        put(
-            "items",
-            JSONArray().put(
-                JSONObject().put("media", JSONObject().put("url", url))
-            )
-        )
+        put("type", 12)
+        put("items", JSONArray().put(JSONObject().put("media", JSONObject().put("url", url))))
     }
 
     private fun textDisplay(content: String): JSONObject = JSONObject().apply {
-        put("type", 10) // TextDisplay
+        put("type", 10)
         put("content", content)
     }
 
     private fun separator(): JSONObject = JSONObject().apply {
-        put("type", 14) // Separator
+        put("type", 14)
         put("divider", true)
         put("spacing", 1)
     }

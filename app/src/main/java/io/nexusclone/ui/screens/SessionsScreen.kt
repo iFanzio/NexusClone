@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -55,6 +57,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,6 +80,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.nexusclone.data.CpuLimitLevel
+import io.nexusclone.data.InstanceStatus
 import io.nexusclone.data.LiveSessionState
 import io.nexusclone.data.RecoveryConfig
 import io.nexusclone.data.SystemTelemetrySnapshot
@@ -111,6 +116,7 @@ fun SessionsScreen(
 ) {
     var fullScreenKey by remember { mutableStateOf<String?>(null) }
     var focusedKey by remember { mutableStateOf<String?>(null) }
+    var confirmAction by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
 
     val sessionList = remember(sessions) { sessions.values.toList() }
     val activeFocused = remember(sessionList, focusedKey) {
@@ -244,16 +250,13 @@ fun SessionsScreen(
                         Text("No active live sessions", color = HudColors.HeadingInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Tap Live on any clone in Dashboard or press Start All to launch.",
+                            "Tap Start All above or launch a clone from Library.",
                             color = HudColors.TextMuted,
                             fontSize = 13.sp
                         )
                     }
                 }
             } else if (!isDetailedMode) {
-                // =========================================================
-                // COMPACT MODE — Clean multi-column live preview grid
-                // =========================================================
                 val compactCols = if (isWideScreen) 3 else 2
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(compactCols),
@@ -276,9 +279,6 @@ fun SessionsScreen(
                     }
                 }
             } else if (activeFocused != null) {
-                // =========================================================
-                // DETAILED MODE — Midnight-style Focus Preview + Details + Other Instances
-                // =========================================================
                 DetailedSessionView(
                     focused = activeFocused,
                     otherSessions = sessionList.filter { it.instanceKey != activeFocused.instanceKey },
@@ -286,9 +286,13 @@ fun SessionsScreen(
                     recoveryConfig = recoveryConfig,
                     onSelectInstance = { focusedKey = it },
                     onOpenFull = { fullScreenKey = activeFocused.instanceKey },
-                    onRejoin = { onJoinTarget(activeFocused.instanceKey) },
+                    onRejoin = {
+                        confirmAction = "Rejoin ${activeFocused.label}?" to { onJoinTarget(activeFocused.instanceKey) }
+                    },
                     onRetryPreview = { onRetryPreview(activeFocused.instanceKey) },
-                    onStop = { onStopSession(activeFocused.instanceKey) },
+                    onStop = {
+                        confirmAction = "Stop ${activeFocused.label}?" to { onStopSession(activeFocused.instanceKey) }
+                    },
                     onToggleAutoRejoin = onToggleAutoRejoin,
                     onEditGameTarget = onEditGameTarget,
                     modifier = Modifier.weight(1f)
@@ -296,6 +300,30 @@ fun SessionsScreen(
             }
         }
     }
+
+    confirmAction?.let { (title, action) ->
+        AlertDialog(
+            onDismissRequest = { confirmAction = null },
+            title = { Text(title, fontWeight = FontWeight.Bold) },
+            text = { Text("Confirm this action so a stray tap won't interrupt an active game.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmAction = null
+                    action()
+                }) { Text("Confirm") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmAction = null }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+private fun statusPillColor(status: InstanceStatus): Color = when (status) {
+    InstanceStatus.IN_GAME -> HudColors.Emerald
+    InstanceStatus.TELEPORTING, InstanceStatus.STARTING, InstanceStatus.JOINING -> HudColors.Amber
+    InstanceStatus.LOCKED, InstanceStatus.BANNED, InstanceStatus.DISCONNECTED, InstanceStatus.SIGNED_OUT -> HudColors.Crimson
+    else -> HudColors.Violet
 }
 
 @Composable
@@ -348,11 +376,12 @@ private fun CompactSessionCard(
                 )
                 HudStatusPill(
                     text = when {
+                        session.instanceStatus != InstanceStatus.IN_GAME -> session.instanceStatus.label
                         session.autoClickEnabled -> "Auto"
                         session.memoryMb > 0 -> "${session.memoryMb} MB"
                         else -> "Live"
                     },
-                    color = if (session.autoClickEnabled) HudColors.Amber else HudColors.Emerald
+                    color = if (session.autoClickEnabled) HudColors.Amber else statusPillColor(session.instanceStatus)
                 )
             }
 
@@ -384,12 +413,14 @@ private fun CompactSessionCard(
                 }
                 if (session.autoClickEnabled) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawCircle(
-                            Color(0xFF3BA55D),
-                            radius = 10f,
-                            center = Offset(session.autoClickX * size.width, session.autoClickY * size.height),
-                            style = Stroke(2.2f)
-                        )
+                        session.autoClickPoints.forEach { pt ->
+                            drawCircle(
+                                Color(0xFF3BA55D),
+                                radius = 9f,
+                                center = Offset(pt.x * size.width, pt.y * size.height),
+                                style = Stroke(2.2f)
+                            )
+                        }
                     }
                 }
             }
@@ -457,21 +488,21 @@ private fun DetailedSessionView(
             ?: recoveryConfig.sharedFallbackTarget.takeIf { it.isNotBlank() }
         when {
             raw == null -> "Not set"
-            raw.length > 26 -> raw.take(24) + "…"
+            raw.length > 22 -> raw.take(20) + "…"
             else -> raw
         }
     }
 
-    val autoClickSummary = remember(focused.autoClickEnabled, focused.autoClickIntervalMs) {
+    val autoClickSummary = remember(focused.autoClickEnabled, focused.autoClickIntervalMs, focused.autoClickPoints.size) {
         if (!focused.autoClickEnabled) {
-            "Off"
+            "Off (${focused.autoClickPoints.size} pt)"
         } else {
             val sec = if (focused.autoClickIntervalMs >= 1000L) {
-                "Every ${focused.autoClickIntervalMs / 1000L}s"
+                "${focused.autoClickIntervalMs / 1000L}s"
             } else {
-                "Every ${focused.autoClickIntervalMs}ms"
+                "${focused.autoClickIntervalMs}ms"
             }
-            "$sec · Active"
+            "Every $sec · ${focused.autoClickPoints.size} pt"
         }
     }
 
@@ -485,7 +516,6 @@ private fun DetailedSessionView(
         HudCard(modifier = Modifier.fillMaxWidth()) {
             val previewSection: @Composable (Modifier) -> Unit = { paneMod ->
                 Column(modifier = paneMod, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Live interactive preview box
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -515,7 +545,6 @@ private fun DetailedSessionView(
                             Text("Starting virtual display...", color = Color(0xFF94A3B8), fontSize = 12.sp)
                         }
 
-                        // Subtle Auto-tap badge overlay (top-right)
                         if (focused.autoClickEnabled) {
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
@@ -535,21 +564,27 @@ private fun DetailedSessionView(
                                             .clip(CircleShape)
                                             .background(HudColors.Emerald)
                                     )
-                                    Text("Auto-tap active", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        if (focused.safeAutoTap) "Safe auto-tap (${focused.autoClickPoints.size})" else "Auto-tap (${focused.autoClickPoints.size})",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                 }
                             }
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawCircle(
-                                    Color(0xFF3BA55D),
-                                    radius = 14f,
-                                    center = Offset(focused.autoClickX * size.width, focused.autoClickY * size.height),
-                                    style = Stroke(2.5f)
-                                )
+                                focused.autoClickPoints.forEach { pt ->
+                                    drawCircle(
+                                        Color(0xFF3BA55D),
+                                        radius = 13f,
+                                        center = Offset(pt.x * size.width, pt.y * size.height),
+                                        style = Stroke(2.5f)
+                                    )
+                                }
                             }
                         }
                     }
 
-                    // Under-preview toolbar: Keyboard | Full View | Rotate | Hide details
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -631,7 +666,6 @@ private fun DetailedSessionView(
 
             val detailsSection: @Composable (Modifier) -> Unit = { paneMod ->
                 Column(modifier = paneMod, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // Instance Title & Live Stats
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -654,10 +688,12 @@ private fun DetailedSessionView(
                                 fontSize = 11.sp
                             )
                         }
-                        HudStatusPill(text = "Running", color = HudColors.Emerald)
+                        HudStatusPill(
+                            text = focused.instanceStatus.label,
+                            color = statusPillColor(focused.instanceStatus)
+                        )
                     }
 
-                    // Primary Actions: Rejoin + Refresh + Stop
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -683,7 +719,7 @@ private fun DetailedSessionView(
 
                     HorizontalDivider(color = HudColors.tokens.cardBorder)
 
-                    // Setting Row 1: Auto-rejoin
+                    // Row 1: Auto-rejoin
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -691,7 +727,7 @@ private fun DetailedSessionView(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Auto-rejoin", color = HudColors.HeadingInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Brings it back if disconnected", color = HudColors.TextMuted, fontSize = 11.sp)
+                            Text("Log + OCR watchdog & timed refresh", color = HudColors.TextMuted, fontSize = 11.sp)
                         }
                         Switch(
                             checked = recoveryConfig.masterEnabled,
@@ -701,7 +737,7 @@ private fun DetailedSessionView(
 
                     HorizontalDivider(color = HudColors.tokens.cardBorder)
 
-                    // Setting Row 2: Game target
+                    // Row 2: Game target
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -728,7 +764,7 @@ private fun DetailedSessionView(
 
                     HorizontalDivider(color = HudColors.tokens.cardBorder)
 
-                    // Setting Row 3: Auto-clicker
+                    // Row 3: Multi-Point Auto-Clicker
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -739,13 +775,63 @@ private fun DetailedSessionView(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Auto-clicker", color = HudColors.HeadingInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Taps target on a timer", color = HudColors.TextMuted, fontSize = 11.sp)
+                            Text(
+                                if (focused.shareAutoClickAll) "Shared across all clones · Safe tap" else "Tap to toggle · Full View to add points",
+                                color = HudColors.TextMuted,
+                                fontSize = 11.sp
+                            )
                         }
                         Text(
                             autoClickSummary,
                             color = if (focused.autoClickEnabled) HudColors.Emerald else HudColors.TextSubtle,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    HorizontalDivider(color = HudColors.tokens.cardBorder)
+
+                    // Row 4: Per-Instance CPU Limit
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                val next = when (focused.cpuLimit) {
+                                    CpuLimitLevel.OFF -> CpuLimitLevel.LOW
+                                    CpuLimitLevel.LOW -> CpuLimitLevel.STRICT
+                                    CpuLimitLevel.STRICT -> CpuLimitLevel.OFF
+                                }
+                                LiveDisplayManager.setCpuLimit(context, focused.instanceKey, next)
+                            }
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("CPU limit", color = HudColors.HeadingInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Lowers background priority via renice", color = HudColors.TextMuted, fontSize = 11.sp)
+                        }
+                        HudStatusPill(
+                            text = focused.cpuLimit.label,
+                            color = if (focused.cpuLimit == CpuLimitLevel.OFF) HudColors.TextSubtle else HudColors.Amber
+                        )
+                    }
+
+                    HorizontalDivider(color = HudColors.tokens.cardBorder)
+
+                    // Row 5: Per-Instance Mute Audio
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Mute audio", color = HudColors.HeadingInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Silence game audio for this instance", color = HudColors.TextMuted, fontSize = 11.sp)
+                        }
+                        Switch(
+                            checked = focused.muteAudio,
+                            onCheckedChange = { LiveDisplayManager.setMuteAudio(context, focused.instanceKey, it) }
                         )
                     }
                 }
@@ -759,7 +845,7 @@ private fun DetailedSessionView(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.Top
                 ) {
-                    previewSection(Modifier.weight(1.3f))
+                    previewSection(Modifier.weight(1.25f))
                     detailsSection(Modifier.weight(1f))
                 }
             } else {
@@ -778,7 +864,6 @@ private fun DetailedSessionView(
             }
         }
 
-        // OTHER INSTANCES horizontal strip
         if (otherSessions.isNotEmpty()) {
             Text(
                 "OTHER INSTANCES",
@@ -856,7 +941,7 @@ private fun FullScreenLiveViewer(
     var controlsHidden by remember { mutableStateOf(false) }
     var showKeyboard by remember { mutableStateOf(false) }
     var showAutoClickerPanel by remember { mutableStateOf(false) }
-    var placingTarget by remember { mutableStateOf(false) }
+    var addingPoints by remember { mutableStateOf(false) }
     var keyboardText by remember { mutableStateOf("") }
     val clipboard = LocalClipboardManager.current
 
@@ -881,7 +966,7 @@ private fun FullScreenLiveViewer(
                     Column {
                         Text(session.label, color = HudColors.HeadingInk, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         if (session.memoryMb > 0) {
-                            Text("${session.memoryMb} MB", color = HudColors.Emerald, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${session.memoryMb} MB · ${session.instanceStatus.label}", color = HudColors.Emerald, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -895,7 +980,7 @@ private fun FullScreenLiveViewer(
                     IconButton(onClick = { showAutoClickerPanel = !showAutoClickerPanel }) {
                         Icon(
                             Icons.Default.GpsFixed,
-                            "Built-in Auto Clicker",
+                            "Multi-Point Auto Clicker",
                             tint = if (session.autoClickEnabled || showAutoClickerPanel) HudColors.Emerald else HudColors.HeadingInk
                         )
                     }
@@ -932,15 +1017,21 @@ private fun FullScreenLiveViewer(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        if (placingTarget) "Tap anywhere on the game to place crosshair" else "Auto Clicker (${session.autoClickIntervalMs}ms)",
+                        if (addingPoints) "Tap game to add point #${session.autoClickPoints.size + 1}"
+                        else "Auto Clicker · ${session.autoClickPoints.size} pt (${session.autoClickIntervalMs}ms)",
                         color = HudColors.HeadingInk,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FishyGhostPillButton(
-                            text = if (placingTarget) "Done" else "Set Target",
-                            onClick = { placingTarget = !placingTarget }
+                            text = if (addingPoints) "Done" else "+ Point",
+                            onClick = { addingPoints = !addingPoints }
+                        )
+                        FishyGhostPillButton(
+                            text = "Reset",
+                            onClick = { LiveDisplayManager.clearAutoClickPoints(context, session.instanceKey) }
                         )
                         FishyPrimaryPillButton(
                             text = if (session.autoClickEnabled) "Stop" else "Start",
@@ -948,8 +1039,21 @@ private fun FullScreenLiveViewer(
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("100ms" to 100L, "500ms" to 500L, "1s" to 1000L, "5s" to 5000L, "30s AFK" to 30_000L)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = session.shareAutoClickAll,
+                        onClick = { LiveDisplayManager.setShareAutoClickAll(context, session.instanceKey, !session.shareAutoClickAll) },
+                        label = { Text("Share All", fontSize = 11.sp) }
+                    )
+                    FilterChip(
+                        selected = session.safeAutoTap,
+                        onClick = { LiveDisplayManager.setSafeAutoTap(context, session.instanceKey, !session.safeAutoTap) },
+                        label = { Text("Safe Tap", fontSize = 11.sp) }
+                    )
+                    listOf("100ms" to 100L, "500ms" to 500L, "1s" to 1000L, "5s" to 5000L, "20s" to 20_000L)
                         .forEach { (lbl, ms) ->
                             FilterChip(
                                 selected = session.autoClickIntervalMs == ms,
@@ -969,7 +1073,7 @@ private fun FullScreenLiveViewer(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .pointerInput(session.instanceKey, placingTarget, frameW, frameH, controlsHidden) {
+                .pointerInput(session.instanceKey, addingPoints, frameW, frameH, controlsHidden) {
                     fun mapToNormalized(pos: Offset): Pair<Float, Float> {
                         val boxW = size.width.coerceAtLeast(1).toFloat()
                         val boxH = size.height.coerceAtLeast(1).toFloat()
@@ -1002,9 +1106,8 @@ private fun FullScreenLiveViewer(
                             return@awaitEachGesture
                         }
                         val (nx1, ny1) = mapToNormalized(startPos)
-                        if (placingTarget) {
-                            LiveDisplayManager.setAutoClickTarget(session.instanceKey, nx1, ny1)
-                            placingTarget = false
+                        if (addingPoints) {
+                            LiveDisplayManager.addAutoClickPoint(context, session.instanceKey, nx1, ny1)
                         } else if (moved) {
                             val (nx2, ny2) = mapToNormalized(lastPos)
                             LiveDisplayManager.sendSwipe(session.instanceKey, nx1, ny1, nx2, ny2)
@@ -1026,20 +1129,22 @@ private fun FullScreenLiveViewer(
                 Text("Live Virtual Display", color = Color(0xFF94A3B8))
             }
 
-            if (session.autoClickEnabled || showAutoClickerPanel || placingTarget) {
+            if (session.autoClickEnabled || showAutoClickerPanel || addingPoints) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val scale = minOf(size.width / frameW, size.height / frameH)
                     val fittedW = frameW * scale
                     val fittedH = frameH * scale
                     val ox = (size.width - fittedW) / 2f
                     val oy = (size.height - fittedH) / 2f
-                    val cx = ox + session.autoClickX * fittedW
-                    val cy = oy + session.autoClickY * fittedH
                     val ringColor = if (session.autoClickEnabled) Color(0xFF3BA55D) else Color(0xFFC9852C)
-                    drawCircle(ringColor, radius = 34f, center = Offset(cx, cy), style = Stroke(4f))
-                    drawLine(ringColor, Offset(cx - 46f, cy), Offset(cx + 46f, cy), strokeWidth = 3f)
-                    drawLine(ringColor, Offset(cx, cy - 46f), Offset(cx, cy + 46f), strokeWidth = 3f)
-                    drawCircle(ringColor.copy(alpha = 0.35f), radius = 12f, center = Offset(cx, cy))
+                    session.autoClickPoints.forEach { pt ->
+                        val cx = ox + pt.x * fittedW
+                        val cy = oy + pt.y * fittedH
+                        drawCircle(ringColor, radius = 30f, center = Offset(cx, cy), style = Stroke(3.5f))
+                        drawLine(ringColor, Offset(cx - 40f, cy), Offset(cx + 40f, cy), strokeWidth = 2.5f)
+                        drawLine(ringColor, Offset(cx, cy - 40f), Offset(cx, cy + 40f), strokeWidth = 2.5f)
+                        drawCircle(ringColor.copy(alpha = 0.35f), radius = 10f, center = Offset(cx, cy))
+                    }
                 }
             }
         }

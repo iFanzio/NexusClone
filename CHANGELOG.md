@@ -2,6 +2,35 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v2.0.0] - 2026-12-27
+
+### Major Architecture & UI Renovation
+- **Clean 4-Section Architecture (`Sessions` · `Library` · `Accounts` · `Settings`):** Reorganized the entire app from the ground up with zero clutter.
+- **Responsive Landscape Sidebar:** Automatically adapts into a sleek left sidebar on landscape/wide screens (with pinned live **RAM / CPU** bars at the bottom) and a floating 4-tab bottom dock on portrait phones, plus **Screen Orientation Lock** (`Auto` / `Portrait` / `Landscape`) in Appearance.
+
+### Smart Auto-Rejoin & Performance
+- **Roblox Log State Detection (`RobloxLogInspector`):** Reads Roblox's internal log alongside OCR to distinguish real disconnects (`Error 267/277/279`) from teleports/matches, detect `Update Required` and `Locked/Banned` states, and pause retries while offline.
+- **Small Servers (Quiet Server Hopper):** Assigns each clone to its own distinct low-player public server via Roblox's API (private servers untouched).
+- **Timed Rejoin (Anti-RAM Leak):** Optional scheduled restarts (`15m` to `12h`) that wait if you're actively touching the instance.
+- **Per-Instance CPU Limit & Mute Audio:** Cycle `Off / Low / Strict` CPU priority (`renice`) and mute game audio per clone directly from **Sessions → Detailed**.
+- **Rejoin & Stop Confirmation:** Prevents stray taps beside the live preview from interrupting an active game.
+
+### Multi-Point & Safe Auto-Clicker
+- **Multi-Point & Shared Auto-Clicker:** Record up to 8 tap points in Full View and toggle **Share All** to sync them across every running clone.
+- **Safe Auto-Tapping:** Automatically holds taps while you touch the screen, load, teleport, or when a disconnect popup appears.
+
+### Accounts & Cookie Upgrades
+- **In-App Browser Login:** Sign into Roblox right inside an embedded WebView on-device to capture `.ROBLOSECURITY` with far lower security-lock risk.
+- **Smart Bulk Cookie Parser:** Paste 1 or 50+ cookies in any format (`cookie`, `user:cookie`, `user:pass:cookie`, JSON, newline/space/comma separated) with live count, batch verification, and automatic clipboard wipe.
+- **Account Health Badges & Bulk Export:** Checks `Active / Warned / Locked / Banned / Signed out` status and exports cookies (`Cookie list`, `user:cookie`, `JSON`) with 60s clipboard auto-clear.
+
+### Library & Executor Files
+- **Bulk Clone Creation:** Create `1×` to `10×` clones of Roblox, any installed app, or an APK in a single step.
+- **Executor Shortcuts (`Autoexecute`, `Workspace`, `Configs`):** 1-tap folder switching, built-in code editor, **Sync to All Clones**, and **Bulk Delete** across every clone containing the same script.
+
+### Discord Problem Alerts & Live Reports
+- **Problem-Only Alerts:** Optional Discord Components V2 alerts when an account is locked/banned/warned/signed out or disconnects repeatedly — with account names hidden behind `||spoilers||`.
+
 ## [v1.2.0] - 2026-12-26
 
 ### Live Sessions Redesign (Compact & Detailed Modes)

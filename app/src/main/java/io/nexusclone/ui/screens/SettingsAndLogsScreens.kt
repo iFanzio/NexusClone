@@ -39,11 +39,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.nexusclone.data.ActivityLogEntry
+import io.nexusclone.data.CloneInstance
 import io.nexusclone.data.ControlsMode
 import io.nexusclone.data.CustomDisplayConfig
 import io.nexusclone.data.DiscordAlertConfig
 import io.nexusclone.data.DisplayPreset
 import io.nexusclone.data.LogEventType
+import io.nexusclone.data.RecoveryConfig
+import io.nexusclone.data.ScreenOrientationMode
 import io.nexusclone.data.ThemeMode
 import io.nexusclone.data.ThemePalette
 import io.nexusclone.ui.theme.FishyBackground
@@ -60,8 +63,12 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(
     initialSection: Int = 0,
+    clones: List<CloneInstance>,
+    recoveryConfig: RecoveryConfig,
+    discordConfig: DiscordAlertConfig,
     themeMode: ThemeMode,
     themePalette: ThemePalette,
+    screenOrientation: ScreenOrientationMode,
     displayPreset: DisplayPreset,
     customDisplayConfig: CustomDisplayConfig,
     foregroundFallback: Boolean,
@@ -75,8 +82,13 @@ fun SettingsScreen(
     discoveredConnectPort: Int?,
     isSearchingAdb: Boolean,
     logs: List<ActivityLogEntry>,
+    onSaveRecovery: (RecoveryConfig) -> Unit,
+    onJoinAllRunningNow: () -> Unit,
+    onSaveDiscord: (DiscordAlertConfig) -> Unit,
+    onSendDiscordReport: (DiscordAlertConfig) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectThemePalette: (ThemePalette) -> Unit,
+    onSelectOrientation: (ScreenOrientationMode) -> Unit,
     onSelectPreset: (DisplayPreset) -> Unit,
     onSaveCustomDisplay: (CustomDisplayConfig) -> Unit,
     onToggleForegroundFallback: (Boolean) -> Unit,
@@ -96,7 +108,7 @@ fun SettingsScreen(
     onCopyDiagnostics: () -> Unit,
     onCheckUpdates: () -> Unit
 ) {
-    var section by remember(initialSection) { mutableIntStateOf(initialSection) } // 0=Appearance, 1=Engine, 2=Controls, 3=Logs & System
+    var section by remember(initialSection) { mutableIntStateOf(initialSection) } // 0=Automation, 1=Webhooks, 2=Appearance, 3=Engine, 4=Controls, 5=System
 
     FishyBackground {
         Column(
@@ -104,8 +116,8 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Text("Settings", color = HudColors.HeadingInk, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text("Appearance, Engine, Controls & System Logs", color = HudColors.TextMuted, fontSize = 12.sp)
+            Text("Settings", color = HudColors.HeadingInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("Automation, Webhooks, Appearance, Engine & System", color = HudColors.TextMuted, fontSize = 12.sp)
             Spacer(Modifier.height(10.dp))
 
             Row(
@@ -114,7 +126,7 @@ fun SettingsScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf("Appearance", "Engine", "Controls", "Logs & System").forEachIndexed { idx, title ->
+                listOf("Automation", "Webhooks", "Appearance", "Engine", "Controls", "System").forEachIndexed { idx, title ->
                     if (section == idx) {
                         FishyPrimaryPillButton(title, onClick = { section = idx })
                     } else {
@@ -126,13 +138,26 @@ fun SettingsScreen(
             Spacer(Modifier.height(12.dp))
 
             when (section) {
-                0 -> AppearanceSection(
+                0 -> AutomationSettingsSection(
+                    clones = clones,
+                    initialConfig = recoveryConfig,
+                    onSaveConfig = onSaveRecovery,
+                    onJoinAllRunningNow = onJoinAllRunningNow
+                )
+                1 -> WebhooksSettingsSection(
+                    initialDiscord = discordConfig,
+                    onSaveDiscord = onSaveDiscord,
+                    onSendDiscordReport = onSendDiscordReport
+                )
+                2 -> AppearanceSection(
                     themeMode = themeMode,
                     themePalette = themePalette,
+                    screenOrientation = screenOrientation,
                     onSelectThemeMode = onSelectThemeMode,
-                    onSelectThemePalette = onSelectThemePalette
+                    onSelectThemePalette = onSelectThemePalette,
+                    onSelectOrientation = onSelectOrientation
                 )
-                1 -> EngineSettingsSection(
+                3 -> EngineSettingsSection(
                     displayPreset = displayPreset,
                     customDisplayConfig = customDisplayConfig,
                     foregroundFallback = foregroundFallback,
@@ -150,7 +175,7 @@ fun SettingsScreen(
                     onRequestAllFilesAccess = onRequestAllFilesAccess,
                     onRequestBatteryOptimization = onRequestBatteryOptimization
                 )
-                2 -> ControlsSetupSection(
+                4 -> ControlsSetupSection(
                     controlsMode = controlsMode,
                     controlsDetail = controlsDetail,
                     discoveredPairingPort = discoveredPairingPort,
@@ -175,11 +200,204 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun AutomationSettingsSection(
+    clones: List<CloneInstance>,
+    initialConfig: RecoveryConfig,
+    onSaveConfig: (RecoveryConfig) -> Unit,
+    onJoinAllRunningNow: () -> Unit
+) {
+    var cfg by remember(initialConfig) { mutableStateOf(initialConfig) }
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 96.dp)) {
+        item {
+            HudCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Game Auto-Join Target", color = HudColors.HeadingInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    ToggleRow("Auto-Join on Launch", "Automatically joins your Place ID or Private Server when a clone boots", cfg.autoJoinOnLaunch) {
+                        cfg = cfg.copy(autoJoinOnLaunch = it)
+                    }
+                    OutlinedTextField(
+                        value = cfg.sharedFallbackTarget,
+                        onValueChange = { cfg = cfg.copy(sharedFallbackTarget = it) },
+                        label = { Text("Place ID, Game URL, or Private Server Link") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        FishyPrimaryPillButton("Save", onClick = { onSaveConfig(cfg) }, modifier = Modifier.weight(1f))
+                        FishyGhostPillButton("Join All Now", onClick = {
+                            onSaveConfig(cfg)
+                            onJoinAllRunningNow()
+                        }, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        item {
+            HudCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Smart Auto-Rejoin", color = HudColors.HeadingInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    ToggleRow("Enable Auto-Rejoin", "Monitors running clones and brings them back automatically", cfg.masterEnabled) {
+                        cfg = cfg.copy(masterEnabled = it)
+                    }
+                    ToggleRow("Roblox Log State Detection", "Reads Roblox's log to respect teleports and catch Error 267/277/279 fast", cfg.robloxLogDetectionEnabled) {
+                        cfg = cfg.copy(robloxLogDetectionEnabled = it)
+                    }
+                    ToggleRow("OCR Disconnect Safety Net", "Also scans preview frames for 'Disconnected' or 'Rejoin' popups", cfg.ocrDisconnectEnabled) {
+                        cfg = cfg.copy(ocrDisconnectEnabled = it)
+                    }
+                    ToggleRow("Small Servers (Quiet Hopper)", "Puts each clone in its own low-player public server (private servers untouched)", cfg.preferLowPlayerPublicServers) {
+                        cfg = cfg.copy(preferLowPlayerPublicServers = it)
+                    }
+                    ToggleRow("Wait When Offline", "Pauses retries when Wi-Fi drops and resumes as soon as internet returns", cfg.networkRecoveryEnabled) {
+                        cfg = cfg.copy(networkRecoveryEnabled = it)
+                    }
+                    ToggleRow("Freeze Watchdog", "Restarts frozen clones after ${cfg.unchangedScreenMinutes} min of unchanged frames", cfg.unchangedScreenEnabled) {
+                        cfg = cfg.copy(unchangedScreenEnabled = it)
+                    }
+
+                    Text("Timed Rejoin (Clears RAM Buildup)", color = HudColors.TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(0 to "Off", 15 to "15m", 30 to "30m", 60 to "1h", 120 to "2h", 240 to "4h", 360 to "6h", 720 to "12h")
+                            .forEach { (mins, lbl) ->
+                                FilterChip(
+                                    selected = cfg.scheduledRestartMinutes == mins,
+                                    onClick = { cfg = cfg.copy(scheduledRestartMinutes = mins) },
+                                    label = { Text(lbl, fontSize = 11.sp) }
+                                )
+                            }
+                    }
+
+                    FishyPrimaryPillButton("Save Auto-Rejoin", onClick = { onSaveConfig(cfg) }, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+
+        item {
+            HudCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Auto-Clicker Defaults", color = HudColors.HeadingInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    ToggleRow("Safe Auto-Tapping", "Pauses taps while you touch the screen, load, teleport, or disconnect", cfg.safeAutoTapEnabled) {
+                        cfg = cfg.copy(safeAutoTapEnabled = it)
+                    }
+                    ToggleRow("Share Points Across All Clones", "Points recorded in Full View are shared by all running instances (${cfg.sharedAutoClickPoints.size} pt saved)", cfg.shareAutoClickPoints) {
+                        cfg = cfg.copy(shareAutoClickPoints = it)
+                    }
+                    FishyPrimaryPillButton("Save Auto-Clicker", onClick = { onSaveConfig(cfg) }, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WebhooksSettingsSection(
+    initialDiscord: DiscordAlertConfig,
+    onSaveDiscord: (DiscordAlertConfig) -> Unit,
+    onSendDiscordReport: (DiscordAlertConfig) -> Unit
+) {
+    var discord by remember(initialDiscord) { mutableStateOf(initialDiscord) }
+    var newWebhookInput by remember { mutableStateOf("") }
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 96.dp)) {
+        item {
+            HudCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Discord Live Reports & Alerts", color = HudColors.HeadingInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    ToggleRow("Enable Discord Webhook", "Posts sleek monochrome Live Report cards with device performance & clone status", discord.enabled) {
+                        discord = discord.copy(enabled = it)
+                    }
+                    ToggleRow("Alert on Account Lock / Ban / Warn", "Sends an alert if Roblox locks, bans, warns, or signs out an account", discord.alertOnAccountIssue) {
+                        discord = discord.copy(alertOnAccountIssue = it)
+                    }
+                    ToggleRow("Alert on Repeated Disconnects", "Notifies you if a clone disconnects repeatedly (never spams normal joins)", discord.alertOnDisconnect) {
+                        discord = discord.copy(alertOnDisconnect = it)
+                    }
+                    ToggleRow("Hide Names Behind Spoilers", "Wraps account names in ||spoilers|| inside Discord posts", discord.spoilerAccountNames) {
+                        discord = discord.copy(spoilerAccountNames = it)
+                    }
+
+                    Text("Live Report Interval", color = HudColors.TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(0 to "Off", 5 to "5m", 10 to "10m", 15 to "15m", 30 to "30m", 60 to "60m").forEach { (mins, lbl) ->
+                            FilterChip(
+                                selected = discord.reportIntervalMinutes == mins,
+                                onClick = { discord = discord.copy(reportIntervalMinutes = mins) },
+                                label = { Text(lbl, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = newWebhookInput,
+                        onValueChange = { newWebhookInput = it },
+                        label = { Text(if (discord.webhookUrl.isNotBlank()) "Webhook saved (leave blank to keep)" else "Paste Discord Webhook URL") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = discord.deviceNickname,
+                        onValueChange = { discord = discord.copy(deviceNickname = it) },
+                        label = { Text("Device nickname (e.g. Redfinger VIP-1)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        FishyPrimaryPillButton(
+                            "Save",
+                            onClick = {
+                                val resolved = discord.copy(webhookUrl = newWebhookInput.ifBlank { discord.webhookUrl })
+                                discord = resolved
+                                newWebhookInput = ""
+                                onSaveDiscord(resolved)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FishyGhostPillButton(
+                            "Send Report",
+                            onClick = {
+                                val resolved = discord.copy(webhookUrl = newWebhookInput.ifBlank { discord.webhookUrl })
+                                discord = resolved
+                                onSaveDiscord(resolved)
+                                onSendDiscordReport(resolved)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FishyGhostPillButton(
+                            "Remove",
+                            onClick = {
+                                discord = discord.copy(webhookUrl = "", enabled = false)
+                                newWebhookInput = ""
+                                onSaveDiscord(discord)
+                            },
+                            textColor = HudColors.Crimson
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun AppearanceSection(
     themeMode: ThemeMode,
     themePalette: ThemePalette,
+    screenOrientation: ScreenOrientationMode,
     onSelectThemeMode: (ThemeMode) -> Unit,
-    onSelectThemePalette: (ThemePalette) -> Unit
+    onSelectThemePalette: (ThemePalette) -> Unit,
+    onSelectOrientation: (ScreenOrientationMode) -> Unit
 ) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 96.dp)) {
         item {
@@ -192,6 +410,23 @@ private fun AppearanceSection(
                                 FishyPrimaryPillButton(m.label, onClick = { onSelectThemeMode(m) }, modifier = Modifier.weight(1f))
                             } else {
                                 FishyGhostPillButton(m.label, onClick = { onSelectThemeMode(m) }, modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            HudCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Screen Orientation", color = HudColors.HeadingInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ScreenOrientationMode.entries.forEach { o ->
+                            if (screenOrientation == o) {
+                                FishyPrimaryPillButton(o.label, onClick = { onSelectOrientation(o) }, modifier = Modifier.weight(1f))
+                            } else {
+                                FishyGhostPillButton(o.label, onClick = { onSelectOrientation(o) }, modifier = Modifier.weight(1f))
                             }
                         }
                     }
