@@ -338,17 +338,48 @@ fun DashboardScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    FishyPrimaryPillButton(
-                                        text = "Live",
-                                        onClick = { onLaunchLive(inst) },
-                                        modifier = Modifier.weight(1f),
-                                        leadingIcon = { Icon(Icons.Default.Tv, null, tint = Color.White, modifier = Modifier.size(13.dp)) }
-                                    )
-                                    FishyGhostPillButton(
-                                        text = "Open",
-                                        onClick = { onLaunchForeground(inst) },
-                                        modifier = Modifier.weight(1f)
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    colors = listOf(HudColors.ArtTop, HudColors.ArtBottom)
+                                                )
+                                            )
+                                            .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(12.dp))
+                                            .clickable { onLaunchLive(inst) }
+                                            .padding(horizontal = 8.dp, vertical = 9.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Live",
+                                            color = Color.White,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0xB8E4E8EE))
+                                            .border(1.dp, Color(0x1F0F1B2D), RoundedCornerShape(12.dp))
+                                            .clickable { onLaunchForeground(inst) }
+                                            .padding(horizontal = 8.dp, vertical = 9.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Open",
+                                            color = Color(0xFF1B2A40),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
                                 }
 
                                 Spacer(Modifier.height(4.dp))

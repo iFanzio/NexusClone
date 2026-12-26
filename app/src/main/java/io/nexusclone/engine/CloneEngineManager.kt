@@ -43,7 +43,7 @@ object CloneEngineManager {
 
             for (pi in pkgs) {
                 val pkg = pi.packageName ?: continue
-                if (pkg == context.packageName) continue
+                if (pkg == context.packageName || GmsCore.isGoogleAppOrService(pkg)) continue
                 val appInfo = pi.applicationInfo
                 val label = runCatching {
                     appInfo?.loadLabel(pm)?.toString()
@@ -120,12 +120,6 @@ object CloneEngineManager {
             val res = core.installPackageAsUser(packageName, nextUserId)
             if (!res.success) {
                 error(res.msg ?: "Install failed for $packageName")
-            }
-            // Auto-bridge Google Play Services so cloned apps don't spam GMS missing notifications
-            runCatching {
-                if (!GmsCore.isInstalledGoogleService(nextUserId)) {
-                    GmsCore.installGApps(nextUserId)
-                }
             }
             ActivityLogStore.log(
                 LogEventType.SESSION,
