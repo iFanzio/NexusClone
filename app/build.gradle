@@ -30,13 +30,28 @@ android {
         }
     }
 
+    signingConfigs {
+        nexus {
+            def ksPath = System.getenv("NEXUS_KEYSTORE_PATH")
+            if (ksPath != null && file(ksPath).exists()) {
+                storeFile file(ksPath)
+                storePassword System.getenv("NEXUS_STORE_PASS")
+                keyAlias System.getenv("NEXUS_KEY_ALIAS")
+                keyPassword System.getenv("NEXUS_KEY_PASS")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig signingConfigs.debug
+            def ksPath = System.getenv("NEXUS_KEYSTORE_PATH")
+            signingConfig (ksPath != null && file(ksPath).exists() ? signingConfigs.nexus : signingConfigs.debug)
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
         debug {
+            def ksPath = System.getenv("NEXUS_KEYSTORE_PATH")
+            signingConfig (ksPath != null && file(ksPath).exists() ? signingConfigs.nexus : signingConfigs.debug)
             minifyEnabled false
         }
     }

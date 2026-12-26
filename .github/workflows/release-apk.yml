@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag (e.g. v1.0.1)'
+        description: 'Release tag (e.g. v1.0.4)'
         required: true
-        default: 'v1.0.0'
+        default: 'v1.0.4'
 
 permissions:
   contents: write
@@ -32,27 +32,74 @@ jobs:
         with:
           packages: 'platforms;android-34 build-tools;34.0.0 ndk;26.1.10909125 cmake;3.22.1'
 
+      - name: Decode persistent signing keystore
+        run: |
+          echo "${{ secrets.NEXUS_KEYSTORE_B64 }}" | base64 --decode > "${{ runner.temp }}/nexusclone.jks"
+          echo "NEXUS_KEYSTORE_PATH=${{ runner.temp }}/nexusclone.jks" >> "$GITHUB_ENV"
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build NexusClone APKs
-        run: ./gradlew :app:assembleDebug --no-daemon
+      - name: Build signed NexusClone Release APKs
+        env:
+          NEXUS_STORE_PASS: ${{ secrets.NEXUS_STORE_PASS }}
+          NEXUS_KEY_ALIAS: ${{ secrets.NEXUS_KEY_ALIAS }}
+          NEXUS_KEY_PASS: ${{ secrets.NEXUS_KEY_PASS }}
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Generate Release Notes & SHA-256 Checksums
+        env:
+          RELEASE_TAG: ${{ inputs.tag_name || github.ref_name }}
+        run: |
+          python3 - << 'PY'
+          import os, re, hashlib, glob, textwrap
+
+          tag = os.environ["RELEASE_TAG"]
+          changelog = open("CHANGELOG.md", encoding="utf-8").read() if os.path.exists("CHANGELOG.md") else ""
+          pattern = rf"## \[{re.escape(tag)}\][^\n]*\n(.*?)(?=\n## \[|\Z)"
+          m = re.search(pattern, changelog, re.S)
+          section = m.group(1).strip() if m else f"Automated signed release build for **{tag}**."
+
+          apks = sorted(glob.glob("app/build/outputs/apk/release/*.apk"))
+          checksum_lines = []
+          for p in apks:
+              h = hashlib.sha256(open(p, "rb").read()).hexdigest()
+              size_mb = os.path.getsize(p) / (1024 * 1024)
+              checksum_lines.append(f"| `{os.path.basename(p)}` | {size_mb:.1f} MB | `{h[:16]}...` |")
+
+          footer = textwrap.dedent("""
+          ---
+
+          ### Which APK should I download?
+          | Variant | Best For |
+          | :--- | :--- |
+          | **`universal`** | Works on **all** Android devices (recommended if unsure) |
+          | **`arm64-v8a`** | Most modern 64-bit Android phones (smaller download) |
+          | **`armeabi-v7a`** | Older 32-bit Android devices / cloud phones |
+
+          ### Artifacts & Verification (SHA-256)
+          | File | Size | SHA-256 (prefix) |
+          | :--- | :--- | :--- |
+          """).strip()
+
+          notes = section + "\n\n" + footer + "\n" + "\n".join(checksum_lines) + "\n"
+          with open("release_notes.md", "w", encoding="utf-8") as f:
+              f.write(notes)
+          PY
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: NexusClone-APKs
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/release/*.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag_name || github.ref_name }}
           name: NexusClone ${{ inputs.tag_name || github.ref_name }}
-          body: |
-            Automated build of **NexusClone**.
-            - Download `NexusClone_*_arm64-v8a-debug.apk` for most modern Android phones, or `universal` for any device.
+          body_path: release_notes.md
           files: |
-            app/build/outputs/apk/debug/NexusClone_*_universal-debug.apk
-            app/build/outputs/apk/debug/NexusClone_*_arm64-v8a-debug.apk
-            app/build/outputs/apk/debug/NexusClone_*_armeabi-v7a-debug.apk
+            app/build/outputs/apk/release/NexusClone_*_universal-release.apk
+            app/build/outputs/apk/release/NexusClone_*_arm64-v8a-release.apk
+            app/build/outputs/apk/release/NexusClone_*_armeabi-v7a-release.apk
