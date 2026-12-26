@@ -36,14 +36,22 @@ object CloneEngineManager {
         val userIds = if (users.isEmpty()) listOf(0) else users.map { it.id }.distinct().sorted()
         val result = mutableListOf<CloneInstance>()
 
+        val seen = HashSet<String>()
         for (uid in userIds) {
-            val pkgs = runCatching {
-                core.getInstalledPackages(PackageManager.GET_META_DATA, uid)
+            // Use getInstalledPackagesAsUser so only packages truly installed in this slot are returned
+            val installedRefs = runCatching {
+                BlackBoxCore.getBPackageManager().getInstalledPackagesAsUser(uid)
             }.getOrDefault(emptyList())
 
-            for (pi in pkgs) {
-                val pkg = pi.packageName ?: continue
-                if (pkg == context.packageName || GmsCore.isGoogleAppOrService(pkg)) continue
+            for (ref in installedRefs) {
+                val pkg = ref.packageName ?: continue
+                if (pkg == context.packageName) continue
+                if (isHiddenSystemOrGooglePackage(pkg)) continue
+                val key = "$pkg#$uid"
+                if (!seen.add(key)) continue
+                val pi = runCatching {
+                    BlackBoxCore.getBPackageManager().getPackageInfo(pkg, PackageManager.GET_META_DATA, uid)
+                }.getOrNull() ?: continue
                 val appInfo = pi.applicationInfo
                 val label = runCatching {
                     appInfo?.loadLabel(pm)?.toString()
@@ -63,6 +71,15 @@ object CloneEngineManager {
             }
         }
         result.sortedWith(compareBy<CloneInstance>({ it.appName.lowercase() }, { it.userId }))
+    }
+
+    private fun isHiddenSystemOrGooglePackage(pkg: String): Boolean {
+        if (GmsCore.isGoogleAppOrService(pkg)) return true
+        val lower = pkg.lowercase()
+        return lower.startsWith("com.google.android.") ||
+            lower == "com.android.vending" ||
+            lower == "android" ||
+            lower == "com.android.webview"
     }
 
     suspend fun getHostApps(context: Context): List<HostAppItem> = withContext(Dispatchers.IO) {

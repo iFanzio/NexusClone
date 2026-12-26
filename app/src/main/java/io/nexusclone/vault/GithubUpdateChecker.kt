@@ -16,6 +16,7 @@ import java.util.zip.ZipFile
 data class ReleaseUpdateInfo(
     val latestTag: String,
     val currentVersion: String,
+    val installedVariant: String,
     val hasUpdate: Boolean,
     val releaseUrl: String,
     val apkDownloadUrl: String?,
@@ -31,12 +32,16 @@ object GithubUpdateChecker {
         .readTimeout(12, TimeUnit.SECONDS)
         .build()
 
+    /**
+     * Detects which APK variant is currently installed ("universal", "arm64-v8a", or "armeabi-v7a")
+     * by inspecting the native lib/ folders packaged inside the installed APK itself.
+     */
     fun detectInstalledVariant(context: Context): String {
         return runCatching {
-            val sourceDir = context.applicationInfo.sourceDir
+            val sourceApk = context.applicationInfo.sourceDir ?: return@runCatching "universal"
             var hasArm64 = false
             var hasArm32 = false
-            ZipFile(sourceDir).use { zip ->
+            ZipFile(sourceApk).use { zip ->
                 val entries = zip.entries()
                 while (entries.hasMoreElements()) {
                     val name = entries.nextElement().name
@@ -51,7 +56,9 @@ object GithubUpdateChecker {
                 hasArm32 -> "armeabi-v7a"
                 else -> "universal"
             }
-        }.getOrDefault("universal")
+        }.getOrElse {
+            if (Build.SUPPORTED_ABIS.any { it.contains("arm64") }) "arm64-v8a" else "universal"
+        }
     }
 
     suspend fun checkLatest(context: Context): Result<ReleaseUpdateInfo> = withContext(Dispatchers.IO) {
@@ -83,9 +90,11 @@ object GithubUpdateChecker {
                         val dl = a.optString("browser_download_url", "")
                         if (name.endsWith(".apk") && dl.isNotBlank()) {
                             if (anyApkUrl == null) anyApkUrl = dl
-                            if (name.contains("arm64-v8a")) arm64Url = dl
-                            if (name.contains("armeabi-v7a")) arm32Url = dl
-                            if (name.contains("universal")) universalUrl = dl
+                            when {
+                                name.contains("universal") -> universalUrl = dl
+                                name.contains("arm64") -> arm64Url = dl
+                                name.contains("armeabi") -> arm32Url = dl
+                            }
                         }
                     }
                 }
@@ -104,6 +113,7 @@ object GithubUpdateChecker {
                 ReleaseUpdateInfo(
                     latestTag = tag.ifBlank { "v$current" },
                     currentVersion = current,
+                    installedVariant = installedVariant,
                     hasUpdate = hasUpdate,
                     releaseUrl = htmlUrl,
                     apkDownloadUrl = bestApk,

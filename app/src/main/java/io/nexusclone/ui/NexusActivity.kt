@@ -407,13 +407,13 @@ class NexusActivity : ComponentActivity() {
                                     res.fold(
                                         onSuccess = { info ->
                                             if (info.hasUpdate) {
-                                                toast("Update ${info.latestTag} found — opening download")
+                                                toast("Update ${info.latestTag} (${info.installedVariant}) found — opening download")
                                                 GithubUpdateChecker.openDownloadUrl(
                                                     this@NexusActivity,
                                                     info.apkDownloadUrl ?: info.releaseUrl
                                                 )
                                             } else {
-                                                toast("Up to date (${info.latestTag})")
+                                                toast("Up to date (${info.latestTag} · ${info.installedVariant})")
                                             }
                                         },
                                         onFailure = { err ->
