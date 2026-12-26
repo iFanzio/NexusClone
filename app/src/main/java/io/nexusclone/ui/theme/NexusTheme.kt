@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,13 +15,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,71 +32,231 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.nexusclone.data.ThemeMode
+import io.nexusclone.data.ThemePalette
 
-/**
- * Frosted slate-glass design system inspired by fishyhub.online/games.
- */
-object HudColors {
-    // Page cool slate-silver gradient
-    val BgTop = Color(0xFFC3CAD5)
-    val BgMid = Color(0xFFB3BCCA)
-    val BgBottom = Color(0xFF96A1B4)
-    val BgDeep = BgMid
-
-    // Frosted glass card surfaces
-    val CardTop = Color(0xCCE2E6EC)
-    val CardBottom = Color(0x9ED6DBE3)
-    val SurfaceCard = Color(0xDCE2E6EC)
-    val SurfaceElevated = Color(0xCCE8ECF1)
-    val BorderSubtle = Color(0x2423253A)
-    val HighlightTop = Color(0x88FFFFFF)
-
-    // Thumbnail / dark indigo-slate art backing
-    val ArtTop = Color(0xFF34385A)
-    val ArtBottom = Color(0xFF23253A)
-
-    // Primary CTA navy gradient
-    val BtnPrimaryTop = Color(0xFF2A3A55)
-    val BtnPrimaryMid = Color(0xFF16233A)
-    val BtnPrimaryBottom = Color(0xFF0D1626)
-
-    // Ink & text hierarchy
-    val TextPrimary = Color(0xFF0F1B2D)
-    val HeadingInk = Color(0xFF23253A)
-    val TextMuted = Color(0xFF3C4361)
-    val TextSubtle = Color(0xFF6B7392)
-
-    // Accents & status dots
-    val Cyan = Color(0xFF2A3A55)       // Primary dark slate accent
-    val Violet = Color(0xFF4F5775)     // Secondary steel-indigo
-    val Emerald = Color(0xFF3BA55D)    // Working / Live dot
-    val Amber = Color(0xFFC9852C)      // Warning / Fix dot
-    val Crimson = Color(0xFFD93848)    // Destructive / Error
-    val DotIdle = Color(0xFF6B7593)    // Idle / Beta dot
-}
-
-private val FishyLightSlateScheme = lightColorScheme(
-    primary = HudColors.BtnPrimaryMid,
-    onPrimary = Color.White,
-    secondary = HudColors.Violet,
-    onSecondary = Color.White,
-    tertiary = HudColors.Emerald,
-    background = HudColors.BgMid,
-    onBackground = HudColors.TextPrimary,
-    surface = HudColors.SurfaceCard,
-    onSurface = HudColors.TextPrimary,
-    surfaceVariant = HudColors.SurfaceElevated,
-    onSurfaceVariant = HudColors.TextMuted,
-    outline = HudColors.BorderSubtle,
-    error = HudColors.Crimson
+data class NexusColorTokens(
+    val isDark: Boolean,
+    val bgTop: Color,
+    val bgMid: Color,
+    val bgBottom: Color,
+    val cardTop: Color,
+    val cardBottom: Color,
+    val cardBorder: Color,
+    val artTop: Color,
+    val artBottom: Color,
+    val btnTop: Color,
+    val btnMid: Color,
+    val btnBottom: Color,
+    val ghostBg: Color,
+    val ghostText: Color,
+    val ghostBorder: Color,
+    val navBg: Color,
+    val navPillActive: Color,
+    val dialogBg: Color,
+    val textPrimary: Color,
+    val headingInk: Color,
+    val textMuted: Color,
+    val textSubtle: Color,
+    val accentPrimary: Color,
+    val accentSecondary: Color
 )
 
+fun resolveTokens(mode: ThemeMode, palette: ThemePalette): NexusColorTokens {
+    val accent = when (palette) {
+        ThemePalette.FISHY_SLATE -> Triple(Color(0xFF2A3A55), Color(0xFF16233A), Color(0xFF4F5775))
+        ThemePalette.MIDNIGHT_INDIGO -> Triple(Color(0xFF5B6BFF), Color(0xFF3E4CE0), Color(0xFF7B8CFF))
+        ThemePalette.CATPPUCCIN -> Triple(Color(0xFF9B72F2), Color(0xFF7B52D3), Color(0xFFCBA6F7))
+        ThemePalette.EMERALD_FROST -> Triple(Color(0xFF1E8E5A), Color(0xFF136842), Color(0xFF3BA55D))
+        ThemePalette.CRIMSON_OBSIDIAN -> Triple(Color(0xFFD62849), Color(0xFF9E1734), Color(0xFFFB7185))
+    }
+
+    return when (mode) {
+        ThemeMode.LIGHT -> NexusColorTokens(
+            isDark = false,
+            bgTop = when (palette) {
+                ThemePalette.FISHY_SLATE -> Color(0xFFC3CAD5)
+                ThemePalette.MIDNIGHT_INDIGO -> Color(0xFFC6CCE4)
+                ThemePalette.CATPPUCCIN -> Color(0xFFD5CDE6)
+                ThemePalette.EMERALD_FROST -> Color(0xFFC1D4CE)
+                ThemePalette.CRIMSON_OBSIDIAN -> Color(0xFFDCC9CE)
+            },
+            bgMid = when (palette) {
+                ThemePalette.FISHY_SLATE -> Color(0xFFB3BCCA)
+                ThemePalette.MIDNIGHT_INDIGO -> Color(0xFFB4BCD8)
+                ThemePalette.CATPPUCCIN -> Color(0xFFC5BBD9)
+                ThemePalette.EMERALD_FROST -> Color(0xFFAEC6BF)
+                ThemePalette.CRIMSON_OBSIDIAN -> Color(0xFFCEB7BE)
+            },
+            bgBottom = when (palette) {
+                ThemePalette.FISHY_SLATE -> Color(0xFF96A1B4)
+                ThemePalette.MIDNIGHT_INDIGO -> Color(0xFF98A3C7)
+                ThemePalette.CATPPUCCIN -> Color(0xFFA89CC4)
+                ThemePalette.EMERALD_FROST -> Color(0xFF8FAEA4)
+                ThemePalette.CRIMSON_OBSIDIAN -> Color(0xFFB59AA3)
+            },
+            cardTop = Color(0xCCE2E6EC),
+            cardBottom = Color(0x9ED6DBE3),
+            cardBorder = Color(0x2223253A),
+            artTop = accent.first,
+            artBottom = accent.second,
+            btnTop = accent.first,
+            btnMid = accent.second,
+            btnBottom = Color(0xFF0D1626),
+            ghostBg = Color(0x9CE4E8EE),
+            ghostText = Color(0xFF1B2A40),
+            ghostBorder = Color(0x1F0F1B2D),
+            navBg = Color(0xE8E2E6EC),
+            navPillActive = Color(0xF5FFFFFF),
+            dialogBg = Color(0xFFF0F3F7),
+            textPrimary = Color(0xFF0F1B2D),
+            headingInk = Color(0xFF23253A),
+            textMuted = Color(0xFF3C4361),
+            textSubtle = Color(0xFF6B7392),
+            accentPrimary = accent.first,
+            accentSecondary = accent.third
+        )
+
+        ThemeMode.DARK -> NexusColorTokens(
+            isDark = true,
+            bgTop = when (palette) {
+                ThemePalette.CATPPUCCIN -> Color(0xFF1E1E2E)
+                ThemePalette.MIDNIGHT_INDIGO -> Color(0xFF131729)
+                else -> Color(0xFF141824)
+            },
+            bgMid = when (palette) {
+                ThemePalette.CATPPUCCIN -> Color(0xFF181825)
+                ThemePalette.MIDNIGHT_INDIGO -> Color(0xFF0E1220)
+                else -> Color(0xFF0F131D)
+            },
+            bgBottom = Color(0xFF0A0D14),
+            cardTop = Color(0xCC1E2436),
+            cardBottom = Color(0xB3161B29),
+            cardBorder = Color(0x33FFFFFF),
+            artTop = accent.first,
+            artBottom = accent.second,
+            btnTop = accent.first,
+            btnMid = accent.second,
+            btnBottom = accent.second,
+            ghostBg = Color(0x33FFFFFF),
+            ghostText = Color(0xFFE2E8F0),
+            ghostBorder = Color(0x26FFFFFF),
+            navBg = Color(0xEB1A2030),
+            navPillActive = accent.first.copy(alpha = 0.28f),
+            dialogBg = Color(0xFF191F2E),
+            textPrimary = Color(0xFFF1F5F9),
+            headingInk = Color(0xFFF8FAFC),
+            textMuted = Color(0xFFB4BED2),
+            textSubtle = Color(0xFF8A96B0),
+            accentPrimary = accent.third,
+            accentSecondary = accent.first
+        )
+
+        ThemeMode.OLED -> NexusColorTokens(
+            isDark = true,
+            bgTop = Color(0xFF000000),
+            bgMid = Color(0xFF000000),
+            bgBottom = Color(0xFF050608),
+            cardTop = Color(0xFF12141C),
+            cardBottom = Color(0xFF0C0E14),
+            cardBorder = Color(0x28FFFFFF),
+            artTop = accent.first,
+            artBottom = accent.second,
+            btnTop = accent.first,
+            btnMid = accent.second,
+            btnBottom = accent.second,
+            ghostBg = Color(0x1FFFFFFF),
+            ghostText = Color(0xFFE2E8F0),
+            ghostBorder = Color(0x22FFFFFF),
+            navBg = Color(0xF0101218),
+            navPillActive = accent.first.copy(alpha = 0.30f),
+            dialogBg = Color(0xFF11131A),
+            textPrimary = Color(0xFFF8FAFC),
+            headingInk = Color(0xFFFFFFFF),
+            textMuted = Color(0xFFA8B3C7),
+            textSubtle = Color(0xFF7B879E),
+            accentPrimary = accent.third,
+            accentSecondary = accent.first
+        )
+    }
+}
+
+object HudColors {
+    var tokens by mutableStateOf(resolveTokens(ThemeMode.LIGHT, ThemePalette.FISHY_SLATE))
+
+    val BgTop: Color get() = tokens.bgTop
+    val BgMid: Color get() = tokens.bgMid
+    val BgBottom: Color get() = tokens.bgBottom
+    val BgDeep: Color get() = tokens.bgMid
+    val CardTop: Color get() = tokens.cardTop
+    val CardBottom: Color get() = tokens.cardBottom
+    val SurfaceCard: Color get() = tokens.cardTop
+    val SurfaceElevated: Color get() = tokens.ghostBg
+    val BorderSubtle: Color get() = tokens.cardBorder
+    val ArtTop: Color get() = tokens.artTop
+    val ArtBottom: Color get() = tokens.artBottom
+    val BtnPrimaryTop: Color get() = tokens.btnTop
+    val BtnPrimaryMid: Color get() = tokens.btnMid
+    val BtnPrimaryBottom: Color get() = tokens.btnBottom
+    val DialogBg: Color get() = tokens.dialogBg
+    val NavBg: Color get() = tokens.navBg
+    val NavPillActive: Color get() = tokens.navPillActive
+    val TextPrimary: Color get() = tokens.textPrimary
+    val HeadingInk: Color get() = tokens.headingInk
+    val TextMuted: Color get() = tokens.textMuted
+    val TextSubtle: Color get() = tokens.textSubtle
+    val Cyan: Color get() = tokens.accentPrimary
+    val Violet: Color get() = tokens.accentSecondary
+    val Emerald = Color(0xFF3BA55D)
+    val Amber = Color(0xFFC9852C)
+    val Crimson = Color(0xFFD93848)
+    val DotIdle = Color(0xFF6B7593)
+}
+
 @Composable
-fun NexusTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = FishyLightSlateScheme,
-        content = content
-    )
+fun NexusTheme(
+    mode: ThemeMode = ThemeMode.LIGHT,
+    palette: ThemePalette = ThemePalette.FISHY_SLATE,
+    content: @Composable () -> Unit
+) {
+    val t = resolveTokens(mode, palette)
+    HudColors.tokens = t
+
+    val scheme = if (t.isDark) {
+        darkColorScheme(
+            primary = t.accentPrimary,
+            onPrimary = Color.White,
+            secondary = t.accentSecondary,
+            onSecondary = Color.White,
+            tertiary = HudColors.Emerald,
+            background = t.bgMid,
+            onBackground = t.textPrimary,
+            surface = t.cardTop,
+            onSurface = t.textPrimary,
+            surfaceVariant = t.cardBottom,
+            onSurfaceVariant = t.textMuted,
+            outline = t.cardBorder,
+            error = HudColors.Crimson
+        )
+    } else {
+        lightColorScheme(
+            primary = t.accentPrimary,
+            onPrimary = Color.White,
+            secondary = t.accentSecondary,
+            onSecondary = Color.White,
+            tertiary = HudColors.Emerald,
+            background = t.bgMid,
+            onBackground = t.textPrimary,
+            surface = t.cardTop,
+            onSurface = t.textPrimary,
+            surfaceVariant = t.cardBottom,
+            onSurfaceVariant = t.textMuted,
+            outline = t.cardBorder,
+            error = HudColors.Crimson
+        )
+    }
+
+    MaterialTheme(colorScheme = scheme, content = content)
 }
 
 @Composable
@@ -132,7 +293,7 @@ fun HudCard(
             )
             .border(
                 width = 1.dp,
-                color = if (accentColor == HudColors.BorderSubtle) Color(0x2223253A) else accentColor.copy(alpha = 0.55f),
+                color = if (accentColor == HudColors.BorderSubtle) HudColors.BorderSubtle else accentColor.copy(alpha = 0.55f),
                 shape = shape
             )
     ) {
@@ -163,7 +324,7 @@ fun FishyPrimaryPillButton(
             )
             .border(1.dp, Color(0x38FFFFFF), shape)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -177,8 +338,10 @@ fun FishyPrimaryPillButton(
             Text(
                 text = text,
                 color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
@@ -189,7 +352,7 @@ fun FishyGhostPillButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    textColor: Color = Color(0xFF1B2A40),
+    textColor: Color = HudColors.tokens.ghostText,
     leadingIcon: (@Composable () -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(50)
@@ -197,11 +360,11 @@ fun FishyGhostPillButton(
         onClick = onClick,
         modifier = modifier,
         shape = shape,
-        color = Color(0x9CE4E8EE),
-        border = BorderStroke(1.dp, Color(0x1F0F1B2D))
+        color = HudColors.tokens.ghostBg,
+        border = BorderStroke(1.dp, HudColors.tokens.ghostBorder)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -212,8 +375,10 @@ fun FishyGhostPillButton(
             Text(
                 text = text,
                 color = textColor,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
@@ -225,7 +390,6 @@ fun HudStatusPill(
     color: Color,
     modifier: Modifier = Modifier
 ) {
-    // Inline unboxed status row matching fishyhub.online/games (.game-status)
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically
@@ -241,7 +405,8 @@ fun HudStatusPill(
             text = text,
             color = HudColors.TextMuted,
             fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
         )
     }
 }

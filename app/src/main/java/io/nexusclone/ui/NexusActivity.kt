@@ -30,8 +30,10 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -52,36 +54,46 @@ import io.nexusclone.controls.WirelessAdbPairingService
 import io.nexusclone.data.ActivityLogStore
 import io.nexusclone.data.BackupArchiveInfo
 import io.nexusclone.data.CloneInstance
+import io.nexusclone.data.ControlsMode
 import io.nexusclone.data.CookieSessionEntry
 import io.nexusclone.data.HostAppItem
 import io.nexusclone.data.NexusPrefs
 import io.nexusclone.display.LiveDisplayManager
 import io.nexusclone.engine.CloneEngineManager
+import io.nexusclone.engine.SystemTelemetry
 import io.nexusclone.recovery.DiscordAlertSender
 import io.nexusclone.ui.screens.DashboardScreen
 import io.nexusclone.ui.screens.RecoveryScreen
 import io.nexusclone.ui.screens.SessionsScreen
 import io.nexusclone.ui.screens.SettingsScreen
 import io.nexusclone.ui.screens.VaultScreen
+import io.nexusclone.ui.theme.FishyGhostPillButton
+import io.nexusclone.ui.theme.FishyPrimaryPillButton
 import io.nexusclone.ui.theme.HudColors
 import io.nexusclone.ui.theme.NexusTheme
 import io.nexusclone.vault.CloneBackupManager
+import io.nexusclone.vault.CloneFileManager
 import io.nexusclone.vault.CookieSessionManager
 import io.nexusclone.vault.DiagnosticsExporter
 import io.nexusclone.vault.GithubUpdateChecker
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
 import top.niunaijun.blackboxa.app.AppManager
+import java.io.File
 
 class NexusActivity : ComponentActivity() {
 
     private var onApkPicked: ((Uri) -> Unit)? = null
+    private var onFileImportPicked: ((Uri) -> Unit)? = null
 
     private val apkPickerLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) onApkPicked?.invoke(uri)
-    }
+    ) { uri -> if (uri != null) onApkPicked?.invoke(uri) }
+
+    private val fileImportLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) onFileImportPicked?.invoke(uri) }
 
     private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { _, _ ->
         ControlsBridge.refreshStatus(this)
@@ -97,7 +109,10 @@ class NexusActivity : ComponentActivity() {
         val bbLoader = AppManager.mBlackBoxLoader
 
         setContent {
-            NexusTheme {
+            var themeMode by remember { mutableStateOf(prefs.themeMode) }
+            var themePalette by remember { mutableStateOf(prefs.themePalette) }
+
+            NexusTheme(mode = themeMode, palette = themePalette) {
                 val scope = rememberCoroutineScope()
                 var selectedTab by remember { mutableIntStateOf(0) }
                 var isFullScreenSession by remember { mutableStateOf(false) }
@@ -106,9 +121,11 @@ class NexusActivity : ComponentActivity() {
                 var cookies by remember { mutableStateOf<List<CookieSessionEntry>>(emptyList()) }
                 var backups by remember { mutableStateOf<List<BackupArchiveInfo>>(emptyList()) }
                 var isBusy by remember { mutableStateOf(false) }
-                var freeRamMb by remember { mutableStateOf(CloneEngineManager.getFreeMemoryMb(this)) }
+                var telemetry by remember { mutableStateOf(SystemTelemetry.sample(this)) }
 
                 var displayPreset by remember { mutableStateOf(prefs.defaultDisplayPreset) }
+                var customDisplayConfig by remember { mutableStateOf(prefs.customDisplayConfig) }
+                var liveGridColumns by remember { mutableIntStateOf(prefs.liveGridColumns) }
                 var foregroundFallback by remember { mutableStateOf(prefs.preferForegroundFallback) }
                 var hideRoot by remember { mutableStateOf(bbLoader.hideRoot()) }
                 var disableFlagSecure by remember { mutableStateOf(bbLoader.disableFlagSecure()) }
@@ -116,6 +133,9 @@ class NexusActivity : ComponentActivity() {
                 var gmsEnabled by remember { mutableStateOf(CloneEngineManager.isGmsEnabledAny()) }
                 var recoveryConfig by remember { mutableStateOf(prefs.loadRecoveryConfig()) }
                 var discordConfig by remember { mutableStateOf(prefs.loadDiscordConfig()) }
+                var showStartupControlsPrompt by remember {
+                    mutableStateOf(ControlsBridge.activeMode.value == ControlsMode.NONE)
+                }
 
                 val liveSessions by LiveDisplayManager.sessions.collectAsState()
                 val batchStatus by LiveDisplayManager.batchStatus.collectAsState()
@@ -134,12 +154,13 @@ class NexusActivity : ComponentActivity() {
                         hostApps = CloneEngineManager.getHostApps(this@NexusActivity)
                         cookies = CookieSessionManager.listSessions(this@NexusActivity)
                         backups = CloneBackupManager.listBackups(this@NexusActivity)
-                        freeRamMb = CloneEngineManager.getFreeMemoryMb(this@NexusActivity)
+                        telemetry = SystemTelemetry.sample(this@NexusActivity)
                         gmsEnabled = CloneEngineManager.isGmsEnabledAny()
                         isBusy = false
                     }
                 }
 
+                // Live telemetry ticker (updates CPU %, RAM, and Uptime every 2.5s)
                 LaunchedEffect(Unit) {
                     refreshAll()
                     onApkPicked = { uri ->
@@ -155,6 +176,10 @@ class NexusActivity : ComponentActivity() {
                             refreshAll()
                         }
                     }
+                    while (true) {
+                        delay(2500L)
+                        telemetry = SystemTelemetry.sample(this@NexusActivity)
+                    }
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -165,7 +190,7 @@ class NexusActivity : ComponentActivity() {
                             liveSessions = liveSessions,
                             controlsMode = controlsMode,
                             controlsDetail = controlsDetail,
-                            freeRamMb = freeRamMb,
+                            freeRamMb = telemetry.freeRamMb,
                             isBusy = isBusy,
                             onRefresh = { refreshAll() },
                             onCloneApp = { app, cover ->
@@ -209,12 +234,26 @@ class NexusActivity : ComponentActivity() {
                             },
                             onOpenControls = { selectedTab = 4 },
                             onOpenLogs = { selectedTab = 4 },
-                            onCopyDiagnostics = { copyDiagnostics(clones.size) }
+                            onCopyDiagnostics = { copyDiagnostics(clones.size) },
+                            onConnectRootQuick = {
+                                val ok = ControlsBridge.connectRoot()
+                                toast(if (ok) "Root connected!" else "Root (su) unavailable")
+                            },
+                            onConnectShizukuQuick = {
+                                val ok = ControlsBridge.requestShizukuPermission()
+                                toast(if (ok) "Shizuku connected!" else "Requested Shizuku permission")
+                            }
                         )
 
                         1 -> SessionsScreen(
                             sessions = liveSessions,
+                            telemetry = telemetry,
+                            gridColumns = liveGridColumns,
                             batchStatus = batchStatus,
+                            onSetGridColumns = { cols ->
+                                liveGridColumns = cols
+                                prefs.liveGridColumns = cols
+                            },
                             onStartAll = { LiveDisplayManager.startAllStaggered(this@NexusActivity, clones) },
                             onRestartRunning = { LiveDisplayManager.restartRunningStaggered(this@NexusActivity, clones) },
                             onCancelBatch = { LiveDisplayManager.cancelBatch() },
@@ -250,6 +289,22 @@ class NexusActivity : ComponentActivity() {
                             clones = clones,
                             cookies = cookies,
                             backups = backups,
+                            onImportFileToDir = { destDir, onDone ->
+                                onFileImportPicked = { uri ->
+                                    scope.launch {
+                                        val res = CloneFileManager.importUriToDir(this@NexusActivity, uri, destDir, "imported_file.txt")
+                                        toast(res.fold(onSuccess = { "Imported ${it.name}" }, onFailure = { "Import failed: ${it.message}" }))
+                                        onDone()
+                                    }
+                                }
+                                fileImportLauncher.launch(arrayOf("*/*"))
+                            },
+                            onSyncFileToAllClones = { file, relPath, useExternal ->
+                                scope.launch {
+                                    val res = CloneFileManager.copyFileToAllClones(file, relPath, useExternal, clones)
+                                    toast(res.fold(onSuccess = { "Synced ${file.name} to $it other clone(s)" }, onFailure = { "Sync failed: ${it.message}" }))
+                                }
+                            },
                             onSaveCookie = { lbl, key, raw, pass ->
                                 CookieSessionManager.saveCookieSession(this@NexusActivity, lbl, key, raw, pass)
                                 cookies = CookieSessionManager.listSessions(this@NexusActivity)
@@ -302,7 +357,10 @@ class NexusActivity : ComponentActivity() {
                         )
 
                         else -> SettingsScreen(
+                            themeMode = themeMode,
+                            themePalette = themePalette,
                             displayPreset = displayPreset,
+                            customDisplayConfig = customDisplayConfig,
                             foregroundFallback = foregroundFallback,
                             hideRoot = hideRoot,
                             disableFlagSecure = disableFlagSecure,
@@ -315,9 +373,22 @@ class NexusActivity : ComponentActivity() {
                             isSearchingAdb = isSearchingAdb,
                             logs = logs,
                             discordConfig = discordConfig,
+                            onSelectThemeMode = { m ->
+                                themeMode = m
+                                prefs.themeMode = m
+                            },
+                            onSelectThemePalette = { p ->
+                                themePalette = p
+                                prefs.themePalette = p
+                            },
                             onSelectPreset = {
                                 displayPreset = it
                                 prefs.defaultDisplayPreset = it
+                            },
+                            onSaveCustomDisplay = { c ->
+                                customDisplayConfig = c
+                                prefs.customDisplayConfig = c
+                                toast("Saved custom display ${c.width}×${c.height} @ ${c.fps} FPS")
                             },
                             onToggleForegroundFallback = {
                                 foregroundFallback = it
@@ -399,12 +470,13 @@ class NexusActivity : ComponentActivity() {
                             onSaveDiscord = { cfg ->
                                 discordConfig = cfg
                                 prefs.saveDiscordConfig(cfg)
-                                toast("Saved Discord alert settings")
+                                toast("Saved Discord Live Report settings")
                             },
                             onTestDiscord = { cfg ->
                                 scope.launch {
-                                    val res = DiscordAlertSender.sendTest(cfg)
-                                    toast(res.fold(onSuccess = { "Discord test sent!" }, onFailure = { "Webhook error: ${it.message}" }))
+                                    toast("Sending Live Report to Discord...")
+                                    val res = DiscordAlertSender.sendTest(this@NexusActivity, cfg)
+                                    toast(res.fold(onSuccess = { "Discord Live Report sent!" }, onFailure = { "Webhook error: ${it.message}" }))
                                 }
                             },
                             onClearLogs = {
@@ -437,57 +509,91 @@ class NexusActivity : ComponentActivity() {
                         )
                     }
 
+                    // Startup Controls Bridge reminder when switching to a new device
+                    if (showStartupControlsPrompt && controlsMode == ControlsMode.NONE) {
+                        AlertDialog(
+                            onDismissRequest = { showStartupControlsPrompt = false },
+                            containerColor = HudColors.DialogBg,
+                            title = { Text("Connect Controls Bridge", color = HudColors.HeadingInk) },
+                            text = {
+                                Text(
+                                    "Connect Root (su), Shizuku, or Wireless ADB now so cloning, Live Virtual Displays, and touch input are ready on this device.",
+                                    color = HudColors.TextMuted,
+                                    fontSize = 13.sp
+                                )
+                            },
+                            confirmButton = {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    FishyGhostPillButton("Root (su)", onClick = {
+                                        showStartupControlsPrompt = false
+                                        val ok = ControlsBridge.connectRoot()
+                                        toast(if (ok) "Root connected!" else "Root (su) unavailable")
+                                    })
+                                    FishyPrimaryPillButton("Shizuku", onClick = {
+                                        showStartupControlsPrompt = false
+                                        val ok = ControlsBridge.requestShizukuPermission()
+                                        toast(if (ok) "Shizuku connected!" else "Requested Shizuku permission")
+                                    })
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showStartupControlsPrompt = false }) { Text("Later") }
+                            }
+                        )
+                    }
+
                     // Floating Frosted Full-Pill Navigation Bar (hidden while FullScreenLiveViewer is active)
                     if (!isFullScreenSession || selectedTab != 1) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(50))
-                            .background(Color(0xE8E2E6EC))
-                            .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(50))
-                            .padding(horizontal = 6.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val tabs = listOf(
-                            "Clones" to Icons.Default.Dashboard,
-                            "Live" to Icons.Default.Tv,
-                            "Recovery" to Icons.Default.AutoFixHigh,
-                            "Vault" to Icons.Default.Lock,
-                            "Settings" to Icons.Default.Settings
-                        )
-                        tabs.forEachIndexed { idx, (label, icon) ->
-                            val selected = selectedTab == idx
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (selected) Color(0xF5FFFFFF) else Color.Transparent)
-                                    .then(
-                                        if (selected) Modifier.border(1.dp, Color(0x1A0F1B2D), RoundedCornerShape(50))
-                                        else Modifier
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(50))
+                                .background(HudColors.NavBg)
+                                .border(1.dp, HudColors.BorderSubtle, RoundedCornerShape(50))
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val tabs = listOf(
+                                "Dashboard" to Icons.Default.Dashboard,
+                                "Live" to Icons.Default.Tv,
+                                "Recovery" to Icons.Default.AutoFixHigh,
+                                "Vault" to Icons.Default.Lock,
+                                "Settings" to Icons.Default.Settings
+                            )
+                            tabs.forEachIndexed { idx, (label, icon) ->
+                                val selected = selectedTab == idx
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(if (selected) HudColors.NavPillActive else Color.Transparent)
+                                        .then(
+                                            if (selected) Modifier.border(1.dp, HudColors.BorderSubtle, RoundedCornerShape(50))
+                                            else Modifier
+                                        )
+                                        .clickable { selectedTab = idx }
+                                        .padding(vertical = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Icon(
+                                        icon,
+                                        contentDescription = label,
+                                        tint = if (selected) HudColors.HeadingInk else HudColors.TextSubtle,
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                    .clickable { selectedTab = idx }
-                                    .padding(vertical = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Icon(
-                                    icon,
-                                    contentDescription = label,
-                                    tint = if (selected) HudColors.HeadingInk else HudColors.TextSubtle,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                                Text(
-                                    label,
-                                    color = if (selected) HudColors.HeadingInk else HudColors.TextSubtle,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                )
+                                    Text(
+                                        label,
+                                        color = if (selected) HudColors.HeadingInk else HudColors.TextSubtle,
+                                        fontSize = 9.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
-                    }
                     }
                 }
             }

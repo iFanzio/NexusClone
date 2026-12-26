@@ -14,6 +14,43 @@ class NexusPrefs(context: Context) {
             ?: DisplayPreset.BALANCED
         set(value) = prefs.edit().putString("display_preset", value.name).apply()
 
+    var customDisplayConfig: CustomDisplayConfig
+        get() = CustomDisplayConfig(
+            width = prefs.getInt("custom_disp_w", 480).coerceIn(240, 1440),
+            height = prefs.getInt("custom_disp_h", 854).coerceIn(320, 2560),
+            dpi = prefs.getInt("custom_disp_dpi", 180).coerceIn(100, 480),
+            fps = prefs.getInt("custom_disp_fps", 10).coerceIn(1, 30)
+        )
+        set(v) = prefs.edit()
+            .putInt("custom_disp_w", v.width.coerceIn(240, 1440))
+            .putInt("custom_disp_h", v.height.coerceIn(320, 2560))
+            .putInt("custom_disp_dpi", v.dpi.coerceIn(100, 480))
+            .putInt("custom_disp_fps", v.fps.coerceIn(1, 30))
+            .apply()
+
+    fun resolveDisplaySpec(preset: DisplayPreset = defaultDisplayPreset): ResolvedDisplaySpec {
+        return if (preset == DisplayPreset.CUSTOM) {
+            val c = customDisplayConfig
+            ResolvedDisplaySpec(c.width, c.height, c.dpi, c.fps)
+        } else {
+            ResolvedDisplaySpec(preset.width, preset.height, preset.dpi, preset.fps)
+        }
+    }
+
+    var liveGridColumns: Int
+        get() = prefs.getInt("live_grid_columns", 2).coerceIn(1, 4)
+        set(value) = prefs.edit().putInt("live_grid_columns", value.coerceIn(1, 4)).apply()
+
+    var themeMode: ThemeMode
+        get() = ThemeMode.entries.find { it.name == prefs.getString("theme_mode", null) }
+            ?: ThemeMode.LIGHT
+        set(value) = prefs.edit().putString("theme_mode", value.name).apply()
+
+    var themePalette: ThemePalette
+        get() = ThemePalette.entries.find { it.name == prefs.getString("theme_palette", null) }
+            ?: ThemePalette.FISHY_SLATE
+        set(value) = prefs.edit().putString("theme_palette", value.name).apply()
+
     var preferForegroundFallback: Boolean
         get() = prefs.getBoolean("foreground_fallback", false)
         set(value) = prefs.edit().putBoolean("foreground_fallback", value).apply()
@@ -99,6 +136,8 @@ class NexusPrefs(context: Context) {
             webhookUrl = prefs.getString("discord_webhook_url", "") ?: "",
             deviceNickname = prefs.getString("discord_nickname", android.os.Build.MODEL ?: "Android")
                 ?: (android.os.Build.MODEL ?: "Android"),
+            reportIntervalMinutes = prefs.getInt("discord_report_interval", 15).coerceAtLeast(0),
+            includeScreenshot = prefs.getBoolean("discord_include_screenshot", true),
             notifySession = prefs.getBoolean("discord_notify_session", true),
             notifyRecovery = prefs.getBoolean("discord_notify_recovery", true),
             notifyOcr = prefs.getBoolean("discord_notify_ocr", true),
@@ -111,6 +150,8 @@ class NexusPrefs(context: Context) {
             .putBoolean("discord_enabled", config.enabled)
             .putString("discord_webhook_url", config.webhookUrl.trim())
             .putString("discord_nickname", config.deviceNickname.trim())
+            .putInt("discord_report_interval", config.reportIntervalMinutes.coerceAtLeast(0))
+            .putBoolean("discord_include_screenshot", config.includeScreenshot)
             .putBoolean("discord_notify_session", config.notifySession)
             .putBoolean("discord_notify_recovery", config.notifyRecovery)
             .putBoolean("discord_notify_ocr", config.notifyOcr)

@@ -91,9 +91,12 @@ fun DashboardScreen(
     onDeleteInstance: (CloneInstance) -> Unit,
     onOpenControls: () -> Unit,
     onOpenLogs: () -> Unit,
-    onCopyDiagnostics: () -> Unit
+    onCopyDiagnostics: () -> Unit,
+    onConnectRootQuick: () -> Unit,
+    onConnectShizukuQuick: () -> Unit
 ) {
     var showAddSheet by remember { mutableStateOf(false) }
+    var showControlsRequiredDialog by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var filterQuery by remember { mutableStateOf("") }
     var pendingCoverApp by remember { mutableStateOf<HostAppItem?>(null) }
@@ -172,14 +175,14 @@ fun DashboardScreen(
             ) {
                 Column {
                     Text(
-                        "Cloned Apps",
+                        "Dashboard",
                         color = HudColors.HeadingInk,
                         fontSize = 26.sp,
                         fontWeight = FontWeight.Bold
                     )
                     HudStatusPill(
                         text = if (controlsMode == ControlsMode.NONE) {
-                            "Controls disconnected · tap to pair"
+                            "Controls disconnected · tap to connect"
                         } else {
                             "${controlsMode.label} connected"
                         },
@@ -192,12 +195,18 @@ fun DashboardScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FishyGhostPillButton(
                         text = "APK",
-                        onClick = onPickApkFile,
-                        leadingIcon = { Icon(Icons.Default.FolderOpen, null, tint = Color(0xFF1B2A40), modifier = Modifier.size(15.dp)) }
+                        onClick = {
+                            if (controlsMode == ControlsMode.NONE) showControlsRequiredDialog = true
+                            else onPickApkFile()
+                        },
+                        leadingIcon = { Icon(Icons.Default.FolderOpen, null, tint = HudColors.tokens.ghostText, modifier = Modifier.size(15.dp)) }
                     )
                     FishyPrimaryPillButton(
                         text = "Clone",
-                        onClick = { showAddSheet = true },
+                        onClick = {
+                            if (controlsMode == ControlsMode.NONE) showControlsRequiredDialog = true
+                            else showAddSheet = true
+                        },
                         leadingIcon = { Icon(Icons.Default.Add, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
                     )
                 }
@@ -406,10 +415,43 @@ fun DashboardScreen(
         }
     }
 
+    if (showControlsRequiredDialog) {
+        AlertDialog(
+            onDismissRequest = { showControlsRequiredDialog = false },
+            containerColor = HudColors.DialogBg,
+            title = { Text("Connect Controls First", color = HudColors.HeadingInk) },
+            text = {
+                Text(
+                    "Connect Root (su), Shizuku, or Wireless ADB before cloning so Live Virtual Displays, touch input, and Auto Clicker work immediately on this device.",
+                    color = HudColors.TextMuted,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FishyGhostPillButton("Root (su)", onClick = {
+                        showControlsRequiredDialog = false
+                        onConnectRootQuick()
+                    })
+                    FishyPrimaryPillButton("Shizuku", onClick = {
+                        showControlsRequiredDialog = false
+                        onConnectShizukuQuick()
+                    })
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showControlsRequiredDialog = false
+                    onOpenControls()
+                }) { Text("More Setup") }
+            }
+        )
+    }
+
     if (showAddSheet) {
         ModalBottomSheet(
             onDismissRequest = { showAddSheet = false },
-            containerColor = Color(0xFFF0F3F7)
+            containerColor = HudColors.DialogBg
         ) {
             Column(
                 modifier = Modifier

@@ -2,6 +2,16 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v1.0.8] - 2026-12-26
+
+### New Features
+- **Controls Bridge Gate:** Prompts to connect Root / Shizuku / Wireless ADB on launch and before cloning so you never forget when setting up a new device.
+- **Live Telemetry & Resizable Grid:** Live Sessions now displays real-time **CPU %**, **CPU Cores**, **RAM (used / total GB)**, and **Uptime**; adds **1× / 2× / 3× / 4×** grid column sizing; auto-adjusts preview card aspect ratio (no black bars); and replaces `D32` with per-clone **RAM usage (`● Live · XXX MB`)**.
+- **Clone File Explorer (`Vault → Files`):** Browse, create, edit (built-in Lua/config text editor), import, sync to all clones in 1 tap, and delete files inside each clone's external (`Delta/Autoexecute`, `Android/data`) and internal directories.
+- **Multi-Theme Appearance Picker (`Settings → Appearance`):** Switch between **Light**, **Dark**, and **Pure Black (OLED)** with 5 frosted palettes (**Fishy Slate**, **Midnight Indigo**, **Catppuccin**, **Emerald Frost**, **Crimson**) shown as live mini-phone previews.
+- **Interval Discord Live Reports & 3D Banner:** Redesigned Discord webhook reports with a custom glossy 3D **NEXUS CLONE · live report** banner, configurable report interval (`5m / 10m / 15m / 30m / 60m`), ASCII CPU/RAM telemetry bars, per-client `🟢`/`⚫` status & RAM list, and an attached composite screenshot of active Live sessions.
+- **Expanded & Custom Live Display Presets:** Added `Ultra Low 270p`, `Eco 360p`, `Balanced 480p`, `Smooth 540p`, `Crisp 720p`, and **Custom** (`Width × Height`, `DPI`, `FPS`).
+
 ## [v1.0.7] - 2026-12-26
 
 ### Bug Fixes

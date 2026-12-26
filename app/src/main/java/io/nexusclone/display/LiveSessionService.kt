@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import io.nexusclone.recovery.AutoRecoveryEngine
+import io.nexusclone.recovery.DiscordAlertSender
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,6 +46,7 @@ class LiveSessionService : Service() {
         createChannel()
         startForeground(NOTIF_ID, buildNotification(LiveDisplayManager.sessions.value.size))
         AutoRecoveryEngine.startMonitor(applicationContext)
+        DiscordAlertSender.startReportScheduler(applicationContext)
         scope.launch {
             LiveDisplayManager.sessions.collectLatest { map ->
                 getSystemService(NotificationManager::class.java)
@@ -64,6 +66,7 @@ class LiveSessionService : Service() {
 
     override fun onDestroy() {
         AutoRecoveryEngine.stopMonitor()
+        DiscordAlertSender.stopReportScheduler()
         scope.cancel()
         super.onDestroy()
     }

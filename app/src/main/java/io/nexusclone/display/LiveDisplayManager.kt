@@ -19,7 +19,9 @@ import io.nexusclone.data.DisplayPreset
 import io.nexusclone.data.LiveSessionState
 import io.nexusclone.data.LogEventType
 import io.nexusclone.data.NexusPrefs
+import io.nexusclone.data.ResolvedDisplaySpec
 import io.nexusclone.engine.CloneEngineManager
+import io.nexusclone.engine.SystemTelemetry
 import io.nexusclone.recovery.AutoRecoveryEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +65,7 @@ object LiveDisplayManager {
         triggerAutoJoin: Boolean = true
     ): Boolean {
         val prefs = NexusPrefs(context)
+        val spec = prefs.resolveDisplaySpec(preset)
         val key = instance.instanceKey
 
         // Optional foreground fallback if user enabled it or controls bridge is disconnected
@@ -79,7 +82,8 @@ object LiveDisplayManager {
                         isRunning = true,
                         isLandscape = landscape,
                         preset = preset,
-                        statusText = "FOREGROUND"
+                        spec = spec,
+                        statusText = "Foreground"
                     )
                 )
                 if (triggerAutoJoin && deepLink.isNullOrBlank()) {
@@ -99,18 +103,18 @@ object LiveDisplayManager {
             return false
         }
 
-        val width = if (landscape) preset.height else preset.width
-        val height = if (landscape) preset.width else preset.height
+        val width = if (landscape) spec.height else spec.width
+        val height = if (landscape) spec.width else spec.height
         val thread = HandlerThread("vd-$key").apply { start() }
         val handler = Handler(thread.looper)
-        val reader = createFrameReader(key, width, height, preset.fps, handler)
+        val reader = createFrameReader(context.applicationContext, key, width, height, spec.fps, handler)
 
         val flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or
             DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or
             DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
 
         val vd = runCatching {
-            dm.createVirtualDisplay("nexus_$key", width, height, preset.dpi, reader.surface, flags)
+            dm.createVirtualDisplay("nexus_$key", width, height, spec.dpi, reader.surface, flags)
         }.getOrNull()
 
         if (vd == null) {
@@ -139,7 +143,9 @@ object LiveDisplayManager {
                 isRunning = true,
                 isLandscape = landscape,
                 preset = preset,
-                statusText = "STARTING · D$displayId"
+                spec = spec,
+                memoryMb = SystemTelemetry.sampleCloneRamMb(context, instance.userId),
+                statusText = "Starting"
             )
         )
 
@@ -184,6 +190,7 @@ object LiveDisplayManager {
     }
 
     private fun createFrameReader(
+        appContext: Context,
         key: String,
         width: Int,
         height: Int,
@@ -192,6 +199,7 @@ object LiveDisplayManager {
     ): ImageReader {
         val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
         var lastCaptureMs = 0L
+        var lastMemSampleMs = 0L
         val minFrameIntervalMs = (1000L / fps.coerceAtLeast(1))
 
         reader.setOnImageAvailableListener({ r ->
@@ -217,21 +225,24 @@ object LiveDisplayManager {
                     bmp
                 }
 
-                // Auto-detect when the guest app (e.g. Roblox in-game) rotated logically inside the VirtualDisplay.
-                // SurfaceFlinger letterboxes the rotated app inside the physical buffer; crop the letterbox bars
-                // so the preview fills cleanly and (nx, ny) maps 1:1 to InputManager's logical (realSize.x, realSize.y).
                 val finalBmp = cropLetterboxIfRotated(key, croppedRaw)
-
                 val hash = computeFastHash(finalBmp)
                 val prev = _sessions.value[key]
                 val changedMs = if (prev != null && prev.lastFrameHash == hash) prev.lastFrameChangeMs else now
                 if (prev != null) {
+                    val memMb = if (now - lastMemSampleMs >= 4000L) {
+                        lastMemSampleMs = now
+                        SystemTelemetry.sampleCloneRamMb(appContext, prev.userId)
+                    } else {
+                        prev.memoryMb
+                    }
                     updateSession(
                         prev.copy(
                             lastFrame = finalBmp,
                             lastFrameHash = hash,
                             lastFrameChangeMs = changedMs,
-                            statusText = "LIVE · D${prev.displayId}"
+                            memoryMb = memMb,
+                            statusText = if (memMb > 0) "Live · $memMb MB" else "Live"
                         )
                     )
                 }
@@ -349,17 +360,17 @@ object LiveDisplayManager {
         updateSession(cur.copy(controlModeEnabled = !cur.controlModeEnabled))
     }
 
-    fun toggleRotation(instanceKey: String) {
+    fun toggleRotation(context: Context, instanceKey: String) {
         val cur = _sessions.value[instanceKey] ?: return
         val rotated = !cur.isLandscape
         val holder = holders[instanceKey]
         if (holder != null) {
-            val newW = if (rotated) cur.preset.height else cur.preset.width
-            val newH = if (rotated) cur.preset.width else cur.preset.height
+            val newW = if (rotated) cur.spec.height else cur.spec.width
+            val newH = if (rotated) cur.spec.width else cur.spec.height
             runCatching {
                 val oldReader = holder.imageReader
-                val newReader = createFrameReader(instanceKey, newW, newH, cur.preset.fps, holder.handler)
-                holder.virtualDisplay.resize(newW, newH, cur.preset.dpi)
+                val newReader = createFrameReader(context.applicationContext, instanceKey, newW, newH, cur.spec.fps, holder.handler)
+                holder.virtualDisplay.resize(newW, newH, cur.spec.dpi)
                 holder.virtualDisplay.surface = newReader.surface
                 holder.imageReader = newReader
                 oldReader.close()
