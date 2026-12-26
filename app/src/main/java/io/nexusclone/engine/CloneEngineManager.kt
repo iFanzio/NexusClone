@@ -1,0 +1,258 @@
+package io.nexusclone.engine
+
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import io.nexusclone.data.ActivityLogStore
+import io.nexusclone.data.CloneInstance
+import io.nexusclone.data.HostAppItem
+import io.nexusclone.data.LogEventType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import top.niunaijun.blackbox.BlackBoxCore
+import top.niunaijun.blackbox.core.env.BEnvironment
+import java.io.File
+
+object CloneEngineManager {
+    val ROBLOX_PACKAGES = setOf(
+        "com.roblox.client",
+        "free.noka9",
+        "com.asahi.clienb"
+    )
+
+    fun isRobloxPackage(packageName: String): Boolean =
+        ROBLOX_PACKAGES.contains(packageName) || packageName.contains("roblox", ignoreCase = true)
+
+    suspend fun getClonedInstances(context: Context): List<CloneInstance> = withContext(Dispatchers.IO) {
+        val core = BlackBoxCore.get()
+        val pm = context.packageManager
+        val users = runCatching { core.users }.getOrDefault(emptyList())
+        val userIds = if (users.isEmpty()) listOf(0) else users.map { it.id }.distinct().sorted()
+        val result = mutableListOf<CloneInstance>()
+
+        for (uid in userIds) {
+            val pkgs = runCatching {
+                core.getInstalledPackages(PackageManager.GET_META_DATA, uid)
+            }.getOrDefault(emptyList())
+
+            for (pi in pkgs) {
+                val pkg = pi.packageName ?: continue
+                if (pkg == context.packageName) continue
+                val appInfo = pi.applicationInfo
+                val label = runCatching {
+                    appInfo?.loadLabel(pm)?.toString()
+                }.getOrNull() ?: pkg
+                val icon = runCatching { appInfo?.loadIcon(pm) }.getOrNull()
+                result.add(
+                    CloneInstance(
+                        packageName = pkg,
+                        userId = uid,
+                        appName = label,
+                        versionName = pi.versionName ?: "1.0",
+                        icon = icon,
+                        isRunning = isInstanceRunning(context, pkg),
+                        isRobloxVariant = isRobloxPackage(pkg)
+                    )
+                )
+            }
+        }
+        result.sortedWith(compareBy<CloneInstance>({ it.appName.lowercase() }, { it.userId }))
+    }
+
+    suspend fun getHostApps(context: Context): List<HostAppItem> = withContext(Dispatchers.IO) {
+        val pm = context.packageManager
+        val existingCounts = getClonedInstances(context).groupingBy { it.packageName }.eachCount()
+        val installed = pm.getInstalledPackages(0)
+        installed.mapNotNull { pi ->
+            val ai = pi.applicationInfo ?: return@mapNotNull null
+            if (pi.packageName == context.packageName) return@mapNotNull null
+            // Include user apps and launchable system apps
+            val isUserApp = (ai.flags and ApplicationInfo.FLAG_SYSTEM) == 0
+            val launchable = pm.getLaunchIntentForPackage(pi.packageName) != null
+            if (!isUserApp && !launchable) return@mapNotNull null
+            HostAppItem(
+                packageName = pi.packageName,
+                appName = runCatching { ai.loadLabel(pm).toString() }.getOrDefault(pi.packageName),
+                versionName = pi.versionName ?: "1.0",
+                sourceDir = ai.sourceDir ?: "",
+                icon = runCatching { ai.loadIcon(pm) }.getOrNull(),
+                alreadyClonedCount = existingCounts[pi.packageName] ?: 0
+            )
+        }.sortedWith(
+            compareByDescending<HostAppItem> { isRobloxPackage(it.packageName) }
+                .thenBy { it.appName.lowercase() }
+        )
+    }
+
+    suspend fun cloneInstalledApp(
+        packageName: String,
+        coverExisting: Boolean = false
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val core = BlackBoxCore.get()
+            if (coverExisting) {
+                val users = core.users.map { it.id }.ifEmpty { listOf(0) }
+                var updated = 0
+                for (uid in users) {
+                    if (core.isInstalled(packageName, uid)) {
+                        core.stopPackage(packageName, uid)
+                        val res = core.installPackageAsUser(packageName, uid)
+                        if (res.success) updated++
+                    }
+                }
+                ActivityLogStore.log(
+                    LogEventType.SESSION,
+                    "Covered/upgraded $packageName across $updated instance(s)",
+                    instanceKey = "$packageName#0",
+                    instanceLabel = packageName
+                )
+                return@runCatching 0
+            }
+
+            val nextUserId = findNextFreeUserId(packageName)
+            ensureUserExists(nextUserId)
+            val res = core.installPackageAsUser(packageName, nextUserId)
+            if (!res.success) {
+                error(res.msg ?: "Install failed for $packageName")
+            }
+            ActivityLogStore.log(
+                LogEventType.SESSION,
+                "Cloned $packageName into Instance #${nextUserId + 1}",
+                instanceKey = "$packageName#$nextUserId",
+                instanceLabel = "$packageName #${nextUserId + 1}"
+            )
+            nextUserId
+        }
+    }
+
+    suspend fun installFromApkUri(uri: Uri): Result<Pair<String, Int>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val core = BlackBoxCore.get()
+            val users = core.users.map { it.id }.ifEmpty { listOf(0) }
+            val targetUser = users.firstOrNull() ?: 0
+            ensureUserExists(targetUser)
+            val res = core.installPackageAsUser(uri, targetUser)
+            if (!res.success) {
+                error(res.msg ?: "APK install failed")
+            }
+            val pkg = res.packageName ?: "unknown"
+            ActivityLogStore.log(
+                LogEventType.SESSION,
+                "Installed APK ($pkg) into Instance #${targetUser + 1}",
+                instanceKey = "$pkg#$targetUser",
+                instanceLabel = pkg
+            )
+            pkg to targetUser
+        }
+    }
+
+    fun launchForeground(packageName: String, userId: Int, deepLinkUri: String? = null): Boolean {
+        return try {
+            val core = BlackBoxCore.get()
+            if (!deepLinkUri.isNullOrBlank()) {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(deepLinkUri)).apply {
+                    setPackage(packageName)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                core.startActivity(intent, userId)
+            } else {
+                core.launchApk(packageName, userId)
+            }
+            ActivityLogStore.log(
+                LogEventType.SESSION,
+                if (deepLinkUri.isNullOrBlank()) "Launched in foreground" else "Dispatched rejoin target: $deepLinkUri",
+                instanceKey = "$packageName#$userId",
+                instanceLabel = "$packageName #${userId + 1}"
+            )
+            true
+        } catch (e: Exception) {
+            ActivityLogStore.log(
+                LogEventType.SESSION,
+                "Launch failed: ${e.message}",
+                instanceKey = "$packageName#$userId",
+                instanceLabel = "$packageName #${userId + 1}",
+                isError = true
+            )
+            false
+        }
+    }
+
+    fun stopInstance(packageName: String, userId: Int) {
+        runCatching {
+            BlackBoxCore.get().stopPackage(packageName, userId)
+            ActivityLogStore.log(
+                LogEventType.SESSION,
+                "Force-stopped instance",
+                instanceKey = "$packageName#$userId",
+                instanceLabel = "$packageName #${userId + 1}"
+            )
+        }
+    }
+
+    fun clearInstanceData(packageName: String, userId: Int) {
+        runCatching {
+            BlackBoxCore.get().stopPackage(packageName, userId)
+            BlackBoxCore.get().clearPackage(packageName, userId)
+            ActivityLogStore.log(
+                LogEventType.SESSION,
+                "Cleared instance app data",
+                instanceKey = "$packageName#$userId",
+                instanceLabel = "$packageName #${userId + 1}"
+            )
+        }
+    }
+
+    fun deleteInstance(packageName: String, userId: Int) {
+        runCatching {
+            BlackBoxCore.get().stopPackage(packageName, userId)
+            BlackBoxCore.get().uninstallPackageAsUser(packageName, userId)
+            ActivityLogStore.log(
+                LogEventType.SESSION,
+                "Deleted clone instance",
+                instanceKey = "$packageName#$userId",
+                instanceLabel = "$packageName #${userId + 1}"
+            )
+        }
+    }
+
+    fun getVirtualDataDir(packageName: String, userId: Int): File {
+        return BEnvironment.getDataDir(packageName, userId)
+    }
+
+    fun getFreeMemoryMb(context: Context): Long {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return 2048L
+        val info = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(info)
+        return info.availMem / (1024L * 1024L)
+    }
+
+    private fun findNextFreeUserId(packageName: String): Int {
+        val core = BlackBoxCore.get()
+        var uid = 0
+        while (uid < 50) {
+            if (!core.isInstalled(packageName, uid)) return uid
+            uid++
+        }
+        return 0
+    }
+
+    private fun ensureUserExists(userId: Int) {
+        val core = BlackBoxCore.get()
+        val existing = runCatching { core.users.map { it.id } }.getOrDefault(emptyList())
+        if (userId !in existing) {
+            runCatching { core.createUser(userId) }
+        }
+    }
+
+    private fun isInstanceRunning(context: Context, packageName: String): Boolean {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+        return runCatching {
+            am.runningAppProcesses?.any { it.processName.contains(":p") } == true &&
+                BlackBoxCore.get().isInstalled(packageName, 0)
+        }.getOrDefault(false)
+    }
+}
