@@ -2,6 +2,13 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v1.2.0] - 2026-12-26
+
+### Live Sessions Redesign (Compact & Detailed Modes)
+- **2-Mode Switcher (`Compact` | `Detailed`):** Replaced the 4-button grid selector with a clean segmented **Compact / Detailed** switcher.
+- **Detailed Mode (Focus View):** Large interactive live preview (with inline **Keyboard**, **Rotate**, **Full View**, and **Hide/Show details** controls) paired with a live **Instance Details** panel (**Rejoin**, **Stop**, **Auto-rejoin** toggle, **Game** target shortcut, **Auto-clicker** quick toggle) and a horizontal **`OTHER INSTANCES`** live thumbnail strip at the bottom. Automatically adapts side-by-side in landscape and stacked in portrait.
+- **Compact Mode:** Tight multi-column live preview grid (2-col portrait / 3-col landscape) with per-clone RAM pills and tap-to-focus.
+
 ## [v1.1.2] - 2026-12-26
 
 ### Discord Live Report Overhaul

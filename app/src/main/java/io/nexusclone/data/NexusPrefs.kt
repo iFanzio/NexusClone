@@ -41,6 +41,10 @@ class NexusPrefs(context: Context) {
         get() = prefs.getInt("live_grid_columns", 2).coerceIn(1, 4)
         set(value) = prefs.edit().putInt("live_grid_columns", value.coerceIn(1, 4)).apply()
 
+    var liveViewDetailed: Boolean
+        get() = prefs.getBoolean("live_view_detailed", true)
+        set(value) = prefs.edit().putBoolean("live_view_detailed", value).apply()
+
     var themeMode: ThemeMode
         get() = ThemeMode.entries.find { it.name == prefs.getString("theme_mode", null) }
             ?: ThemeMode.LIGHT

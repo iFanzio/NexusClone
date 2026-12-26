@@ -127,7 +127,7 @@ class NexusActivity : ComponentActivity() {
 
                 var displayPreset by remember { mutableStateOf(prefs.defaultDisplayPreset) }
                 var customDisplayConfig by remember { mutableStateOf(prefs.customDisplayConfig) }
-                var liveGridColumns by remember { mutableIntStateOf(prefs.liveGridColumns) }
+                var liveViewDetailed by remember { mutableStateOf(prefs.liveViewDetailed) }
                 var foregroundFallback by remember { mutableStateOf(prefs.preferForegroundFallback) }
                 var hideRoot by remember { mutableStateOf(bbLoader.hideRoot()) }
                 var disableFlagSecure by remember { mutableStateOf(bbLoader.disableFlagSecure()) }
@@ -255,12 +255,20 @@ class NexusActivity : ComponentActivity() {
                         1 -> SessionsScreen(
                             sessions = liveSessions,
                             telemetry = telemetry,
-                            gridColumns = liveGridColumns,
+                            isDetailedMode = liveViewDetailed,
+                            recoveryConfig = recoveryConfig,
                             batchStatus = batchStatus,
-                            onSetGridColumns = { cols ->
-                                liveGridColumns = cols
-                                prefs.liveGridColumns = cols
+                            onSetDetailedMode = { detailed ->
+                                liveViewDetailed = detailed
+                                prefs.liveViewDetailed = detailed
                             },
+                            onToggleAutoRejoin = { enabled ->
+                                val updated = recoveryConfig.copy(masterEnabled = enabled)
+                                recoveryConfig = updated
+                                prefs.saveRecoveryConfig(updated)
+                                toast(if (enabled) "Auto-rejoin enabled" else "Auto-rejoin disabled")
+                            },
+                            onEditGameTarget = { selectedTab = 2 },
                             onStartAll = { LiveDisplayManager.startAllStaggered(this@NexusActivity, clones) },
                             onRestartRunning = { LiveDisplayManager.restartRunningStaggered(this@NexusActivity, clones) },
                             onCancelBatch = { LiveDisplayManager.cancelBatch() },
