@@ -11,6 +11,7 @@ import okhttp3.Request
 import org.json.JSONObject
 import top.niunaijun.blackboxa.BuildConfig
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipFile
 
 data class ReleaseUpdateInfo(
     val latestTag: String,
@@ -30,8 +31,32 @@ object GithubUpdateChecker {
         .readTimeout(12, TimeUnit.SECONDS)
         .build()
 
-    suspend fun checkLatest(): Result<ReleaseUpdateInfo> = withContext(Dispatchers.IO) {
+    fun detectInstalledVariant(context: Context): String {
+        return runCatching {
+            val sourceDir = context.applicationInfo.sourceDir
+            var hasArm64 = false
+            var hasArm32 = false
+            ZipFile(sourceDir).use { zip ->
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val name = entries.nextElement().name
+                    if (name.startsWith("lib/arm64-v8a/")) hasArm64 = true
+                    else if (name.startsWith("lib/armeabi-v7a/")) hasArm32 = true
+                    if (hasArm64 && hasArm32) break
+                }
+            }
+            when {
+                hasArm64 && hasArm32 -> "universal"
+                hasArm64 -> "arm64-v8a"
+                hasArm32 -> "armeabi-v7a"
+                else -> "universal"
+            }
+        }.getOrDefault("universal")
+    }
+
+    suspend fun checkLatest(context: Context): Result<ReleaseUpdateInfo> = withContext(Dispatchers.IO) {
         runCatching {
+            val installedVariant = detectInstalledVariant(context)
             val req = Request.Builder()
                 .url(LATEST_RELEASE_API)
                 .header("Accept", "application/vnd.github+json")
@@ -46,8 +71,8 @@ object GithubUpdateChecker {
                 val notes = json.optString("body", "")
                 val assets = json.optJSONArray("assets")
 
-                val preferArm64 = Build.SUPPORTED_ABIS.any { it.contains("arm64") }
                 var arm64Url: String? = null
+                var arm32Url: String? = null
                 var universalUrl: String? = null
                 var anyApkUrl: String? = null
 
@@ -58,16 +83,18 @@ object GithubUpdateChecker {
                         val dl = a.optString("browser_download_url", "")
                         if (name.endsWith(".apk") && dl.isNotBlank()) {
                             if (anyApkUrl == null) anyApkUrl = dl
-                            if (name.contains("arm64")) arm64Url = dl
+                            if (name.contains("arm64-v8a")) arm64Url = dl
+                            if (name.contains("armeabi-v7a")) arm32Url = dl
                             if (name.contains("universal")) universalUrl = dl
                         }
                     }
                 }
 
-                val bestApk = if (preferArm64) {
-                    arm64Url ?: universalUrl ?: anyApkUrl
-                } else {
-                    universalUrl ?: anyApkUrl
+                val bestApk = when (installedVariant) {
+                    "universal" -> universalUrl ?: anyApkUrl
+                    "arm64-v8a" -> arm64Url ?: universalUrl ?: anyApkUrl
+                    "armeabi-v7a" -> arm32Url ?: universalUrl ?: anyApkUrl
+                    else -> universalUrl ?: anyApkUrl
                 }
 
                 val current = BuildConfig.VERSION_NAME

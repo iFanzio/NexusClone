@@ -403,7 +403,7 @@ class NexusActivity : ComponentActivity() {
                             onCheckUpdates = {
                                 scope.launch {
                                     toast("Checking GitHub releases...")
-                                    val res = GithubUpdateChecker.checkLatest()
+                                    val res = GithubUpdateChecker.checkLatest(this@NexusActivity)
                                     res.fold(
                                         onSuccess = { info ->
                                             if (info.hasUpdate) {
