@@ -139,20 +139,20 @@ object ControlsBridge {
         if (appApkPath.isBlank()) return false
         synchronized(injectorLock) {
             try {
-                var proc = injectorProcess
+                val existingProc = injectorProcess
                 var writer = injectorWriter
-                val alive = proc != null && runCatching { proc.exitValue(); false }.getOrDefault(true)
+                val alive = existingProc != null && runCatching { existingProc.exitValue(); false }.getOrDefault(true)
                 if (!alive || writer == null) {
-                    runCatching { proc?.destroy() }
+                    runCatching { existingProc?.destroy() }
                     val cmd = "CLASSPATH=$appApkPath app_process /system/bin io.nexusclone.controls.TouchInjectorMain"
-                    proc = when (_activeMode.value) {
+                    val startedProc = when (_activeMode.value) {
                         ControlsMode.ROOT -> Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
                         ControlsMode.SHIZUKU -> startShizukuProcess(cmd)
                         else -> null
                     }
-                    if (proc == null) return false
-                    injectorProcess = proc
-                    writer = BufferedWriter(OutputStreamWriter(proc.outputStream))
+                    if (startedProc == null) return false
+                    injectorProcess = startedProc
+                    writer = BufferedWriter(OutputStreamWriter(startedProc.outputStream))
                     injectorWriter = writer
                 }
                 writer.write(line)
