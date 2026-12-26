@@ -1,5 +1,6 @@
 package io.nexusclone.controls;
 
+import android.annotation.SuppressLint;
 import android.hardware.input.InputManager;
 import android.os.SystemClock;
 import android.view.InputDevice;
@@ -22,6 +23,7 @@ import java.lang.reflect.Method;
  *   swipe <displayId> <x1> <y1> <x2> <y2> <durationMs>
  *   key <displayId> <keyCode>
  */
+@SuppressLint({"BlockedPrivateApi", "PrivateApi", "DiscouragedPrivateApi"})
 public final class TouchInjectorMain {
     private static InputManager sInputManager;
     private static Method sInjectMethod;
