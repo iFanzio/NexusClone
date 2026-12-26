@@ -40,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -84,6 +85,7 @@ import io.nexusclone.vault.CloneFileManager
 import io.nexusclone.vault.CookieSessionManager
 import io.nexusclone.vault.DiagnosticsExporter
 import io.nexusclone.vault.GithubUpdateChecker
+import io.nexusclone.vault.ReleaseUpdateInfo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
@@ -169,7 +171,7 @@ class NexusActivity : ComponentActivity() {
                 val connectPort by WirelessAdbPairingService.discoveredConnectPort.collectAsState()
                 val isSearchingAdb by WirelessAdbPairingService.isSearching.collectAsState()
 
-                var updateDialogInfo by remember { mutableStateOf<GithubUpdateChecker.UpdateInfo?>(null) }
+                var updateDialogInfo by remember { mutableStateOf<ReleaseUpdateInfo?>(null) }
 
                 fun toast(msg: String) {
                     Toast.makeText(this@NexusActivity, msg, Toast.LENGTH_SHORT).show()
@@ -528,7 +530,7 @@ class NexusActivity : ComponentActivity() {
                                     toast("Logs cleared")
                                 },
                                 onCopyDiagnostics = {
-                                    val report = DiagnosticsExporter.buildReport(this@NexusActivity)
+                                    val report = DiagnosticsExporter.buildReport(this@NexusActivity, clones.size)
                                     val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     cm.setPrimaryClip(ClipData.newPlainText("NexusClone Diagnostics", report))
                                     toast("Diagnostics copied to clipboard")
@@ -725,11 +727,11 @@ class NexusActivity : ComponentActivity() {
                         onDismissRequest = { updateDialogInfo = null },
                         title = { Text("Update Available: ${info.latestTag}", fontWeight = FontWeight.Bold) },
                         text = {
-                            Text("Current: ${info.currentVersion}\nLatest: ${info.latestTag}\nVariant: ${info.matchedVariant}")
+                            Text("Current: ${info.currentVersion}\nLatest: ${info.latestTag}\nVariant: ${info.installedVariant}")
                         },
                         confirmButton = {
                             TextButton(onClick = {
-                                val url = info.downloadUrl
+                                val url = info.apkDownloadUrl ?: info.releaseUrl
                                 updateDialogInfo = null
                                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                             }) { Text("Download APK") }
