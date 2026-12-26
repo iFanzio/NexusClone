@@ -52,6 +52,8 @@ class NexusPrefs(context: Context) {
             }
             RecoveryConfig(
                 masterEnabled = obj.optBoolean("masterEnabled", false),
+                autoJoinOnLaunch = obj.optBoolean("autoJoinOnLaunch", true),
+                autoJoinDelaySeconds = obj.optInt("autoJoinDelaySeconds", 8).coerceIn(2, 30),
                 ocrDisconnectEnabled = obj.optBoolean("ocrDisconnectEnabled", true),
                 unchangedScreenEnabled = obj.optBoolean("unchangedScreenEnabled", true),
                 unchangedScreenMinutes = obj.optInt("unchangedScreenMinutes", 5).coerceIn(1, 60),
@@ -68,6 +70,8 @@ class NexusPrefs(context: Context) {
     fun saveRecoveryConfig(config: RecoveryConfig) {
         val obj = JSONObject().apply {
             put("masterEnabled", config.masterEnabled)
+            put("autoJoinOnLaunch", config.autoJoinOnLaunch)
+            put("autoJoinDelaySeconds", config.autoJoinDelaySeconds)
             put("ocrDisconnectEnabled", config.ocrDisconnectEnabled)
             put("unchangedScreenEnabled", config.unchangedScreenEnabled)
             put("unchangedScreenMinutes", config.unchangedScreenMinutes)

@@ -36,12 +36,14 @@ object LiveDisplayManager {
 
     private data class ActiveHolder(
         val virtualDisplay: VirtualDisplay,
-        val imageReader: ImageReader,
-        val handlerThread: HandlerThread
+        var imageReader: ImageReader,
+        val handlerThread: HandlerThread,
+        val handler: Handler
     )
 
     private val holders = ConcurrentHashMap<String, ActiveHolder>()
     private val autoClickJobs = ConcurrentHashMap<String, Job>()
+    private val autoJoinJobs = ConcurrentHashMap<String, Job>()
     private val _sessions = MutableStateFlow<Map<String, LiveSessionState>>(emptyMap())
     val sessions: StateFlow<Map<String, LiveSessionState>> = _sessions.asStateFlow()
 
@@ -54,7 +56,9 @@ object LiveDisplayManager {
         context: Context,
         instance: CloneInstance,
         preset: DisplayPreset = NexusPrefs(context).defaultDisplayPreset,
-        deepLink: String? = null
+        deepLink: String? = null,
+        landscape: Boolean = false,
+        triggerAutoJoin: Boolean = true
     ): Boolean {
         val prefs = NexusPrefs(context)
         val key = instance.instanceKey
@@ -71,15 +75,20 @@ object LiveDisplayManager {
                         label = instance.displayLabel,
                         displayId = -1,
                         isRunning = true,
+                        isLandscape = landscape,
                         preset = preset,
                         statusText = "FOREGROUND"
                     )
                 )
+                if (triggerAutoJoin && deepLink.isNullOrBlank()) {
+                    scheduleAutoJoinIfEnabled(context.applicationContext, instance, -1)
+                }
             }
             return ok
         }
 
         // Stop any stale virtual display for this instance first
+        autoJoinJobs.remove(key)?.cancel()
         releaseDisplayOnly(key)
 
         val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
@@ -88,11 +97,11 @@ object LiveDisplayManager {
             return false
         }
 
-        val width = preset.width
-        val height = preset.height
+        val width = if (landscape) preset.height else preset.width
+        val height = if (landscape) preset.width else preset.height
         val thread = HandlerThread("vd-$key").apply { start() }
         val handler = Handler(thread.looper)
-        val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+        val reader = createFrameReader(key, width, height, preset.fps, handler)
 
         val flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or
             DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or
@@ -116,10 +125,72 @@ object LiveDisplayManager {
         }
 
         val displayId = vd.display?.displayId ?: -1
-        holders[key] = ActiveHolder(vd, reader, thread)
+        holders[key] = ActiveHolder(vd, reader, thread, handler)
 
+        updateSession(
+            LiveSessionState(
+                instanceKey = key,
+                packageName = instance.packageName,
+                userId = instance.userId,
+                label = instance.displayLabel,
+                displayId = displayId,
+                isRunning = true,
+                isLandscape = landscape,
+                preset = preset,
+                statusText = "STARTING · D$displayId"
+            )
+        )
+
+        LiveSessionService.ensureRunning(context)
+
+        // Let SurfaceFlinger finish registering the new VirtualDisplay before binding the activity
+        delay(450L)
+
+        // Launch via ControlsBridge (`am start --display <id>`) FIRST so Android binds the task
+        // to the VirtualDisplay instead of jumping to display 0 on restart.
+        val gatewayLaunched = ControlsBridge.launchGatewayOnDisplay(
+            hostPackage = context.packageName,
+            displayId = displayId,
+            targetPkg = instance.packageName,
+            userId = instance.userId,
+            deepLink = deepLink
+        )
+        val launched = if (gatewayLaunched) {
+            true
+        } else {
+            CloneEngineManager.launchOnDisplay(
+                packageName = instance.packageName,
+                userId = instance.userId,
+                displayId = displayId,
+                deepLinkUri = deepLink
+            )
+        }
+
+        ActivityLogStore.log(
+            LogEventType.SESSION,
+            if (launched) "Started live session on Display #$displayId" else "Launch failed on Display #$displayId",
+            key,
+            instance.displayLabel,
+            isError = !launched
+        )
+
+        if (launched && triggerAutoJoin && deepLink.isNullOrBlank()) {
+            scheduleAutoJoinIfEnabled(context.applicationContext, instance, displayId)
+        }
+
+        return launched
+    }
+
+    private fun createFrameReader(
+        key: String,
+        width: Int,
+        height: Int,
+        fps: Int,
+        handler: Handler
+    ): ImageReader {
+        val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
         var lastCaptureMs = 0L
-        val minFrameIntervalMs = (1000L / preset.fps.coerceAtLeast(1))
+        val minFrameIntervalMs = (1000L / fps.coerceAtLeast(1))
 
         reader.setOnImageAvailableListener({ r ->
             val now = System.currentTimeMillis()
@@ -152,7 +223,7 @@ object LiveDisplayManager {
                             lastFrame = cropped,
                             lastFrameHash = hash,
                             lastFrameChangeMs = changedMs,
-                            statusText = "LIVE · D$displayId"
+                            statusText = "LIVE · D${prev.displayId}"
                         )
                     )
                 }
@@ -161,53 +232,76 @@ object LiveDisplayManager {
                 image.close()
             }
         }, handler)
+        return reader
+    }
 
-        updateSession(
-            LiveSessionState(
-                instanceKey = key,
-                packageName = instance.packageName,
-                userId = instance.userId,
-                label = instance.displayLabel,
-                displayId = displayId,
-                isRunning = true,
-                preset = preset,
-                statusText = "STARTING · D$displayId"
+    private fun scheduleAutoJoinIfEnabled(context: Context, instance: CloneInstance, displayId: Int) {
+        val cfg = NexusPrefs(context).loadRecoveryConfig()
+        if (!cfg.autoJoinOnLaunch) return
+        val key = instance.instanceKey
+        autoJoinJobs.remove(key)?.cancel()
+        autoJoinJobs[key] = scope.launch {
+            val joinUri = AutoRecoveryEngine.resolveAutoJoinLink(context, key) ?: return@launch
+            val waitSec = cfg.autoJoinDelaySeconds.coerceIn(2, 30)
+            ActivityLogStore.log(
+                LogEventType.SESSION,
+                "Auto-Join scheduled in ${waitSec}s -> $joinUri",
+                key,
+                instance.displayLabel
             )
-        )
-
-        LiveSessionService.ensureRunning(context)
-        // Launch directly onto the VirtualDisplay via BActivityManager (with setLaunchDisplayId)
-        // and also trigger the ControlsBridge gateway so Android marks the VirtualDisplay active.
-        val directLaunched = CloneEngineManager.launchOnDisplay(
-            packageName = instance.packageName,
-            userId = instance.userId,
-            displayId = displayId,
-            deepLinkUri = deepLink
-        )
-        val gatewayLaunched = if (!directLaunched) {
-            ControlsBridge.launchGatewayOnDisplay(
-                hostPackage = context.packageName,
-                displayId = displayId,
-                targetPkg = instance.packageName,
-                userId = instance.userId,
-                deepLink = deepLink
-            )
-        } else {
-            true
+            delay(waitSec * 1000L)
+            if (!isActive) return@launch
+            dispatchDeepLinkToSession(context, instance.packageName, instance.userId, displayId, joinUri)
         }
-        val launched = directLaunched || gatewayLaunched
+    }
+
+    suspend fun joinTargetOnSession(context: Context, instanceKey: String): Boolean {
+        val cur = _sessions.value[instanceKey] ?: return false
+        val joinUri = AutoRecoveryEngine.resolveAutoJoinLink(context, instanceKey) ?: return false
         ActivityLogStore.log(
             LogEventType.SESSION,
-            if (launched) "Started live session on Display #$displayId" else "Launch failed on Display #$displayId",
-            key,
-            instance.displayLabel,
-            isError = !launched
+            "Joining target -> $joinUri",
+            instanceKey,
+            cur.label
         )
-        return launched
+        return dispatchDeepLinkToSession(context, cur.packageName, cur.userId, cur.displayId, joinUri)
+    }
+
+    fun joinAllRunningNow(context: Context) {
+        val keys = _sessions.value.keys.toList()
+        if (keys.isEmpty()) return
+        scope.launch {
+            keys.forEachIndexed { idx, key ->
+                joinTargetOnSession(context.applicationContext, key)
+                if (idx < keys.lastIndex) delay(2500L)
+            }
+        }
+    }
+
+    private suspend fun dispatchDeepLinkToSession(
+        context: Context,
+        packageName: String,
+        userId: Int,
+        displayId: Int,
+        joinUri: String
+    ): Boolean {
+        return if (displayId > 0 && ControlsBridge.activeMode.value != ControlsMode.NONE) {
+            val ok = ControlsBridge.launchGatewayOnDisplay(
+                hostPackage = context.packageName,
+                displayId = displayId,
+                targetPkg = packageName,
+                userId = userId,
+                deepLink = joinUri
+            )
+            if (ok) true else CloneEngineManager.launchOnDisplay(packageName, userId, displayId, joinUri)
+        } else {
+            CloneEngineManager.launchForeground(packageName, userId, joinUri)
+        }
     }
 
     fun stopSession(context: Context, instanceKey: String) {
         stopAutoClick(instanceKey)
+        autoJoinJobs.remove(instanceKey)?.cancel()
         val state = _sessions.value[instanceKey]
         releaseDisplayOnly(instanceKey)
         if (state != null) {
@@ -239,7 +333,7 @@ object LiveDisplayManager {
             isRunning = true,
             isRobloxVariant = CloneEngineManager.isRobloxPackage(cur.packageName)
         )
-        startSession(context, dummy, cur.preset)
+        startSession(context, dummy, cur.preset, landscape = cur.isLandscape, triggerAutoJoin = false)
     }
 
     fun toggleControlMode(instanceKey: String) {
@@ -252,9 +346,16 @@ object LiveDisplayManager {
         val rotated = !cur.isLandscape
         val holder = holders[instanceKey]
         if (holder != null) {
-            val w = if (rotated) cur.preset.height else cur.preset.width
-            val h = if (rotated) cur.preset.width else cur.preset.height
-            runCatching { holder.virtualDisplay.resize(w, h, cur.preset.dpi) }
+            val newW = if (rotated) cur.preset.height else cur.preset.width
+            val newH = if (rotated) cur.preset.width else cur.preset.height
+            runCatching {
+                val oldReader = holder.imageReader
+                val newReader = createFrameReader(instanceKey, newW, newH, cur.preset.fps, holder.handler)
+                holder.virtualDisplay.resize(newW, newH, cur.preset.dpi)
+                holder.virtualDisplay.surface = newReader.surface
+                holder.imageReader = newReader
+                oldReader.close()
+            }
         }
         updateSession(cur.copy(isLandscape = rotated))
     }
@@ -265,7 +366,7 @@ object LiveDisplayManager {
         val w = if (cur.isLandscape) cur.preset.height else cur.preset.width
         val h = if (cur.isLandscape) cur.preset.width else cur.preset.height
         scope.launch {
-            ControlsBridge.injectTap(cur.displayId, normX * w, normY * h)
+            ControlsBridge.injectTap(cur.displayId, normX.coerceIn(0f, 1f) * w, normY.coerceIn(0f, 1f) * h)
         }
     }
 
@@ -275,7 +376,13 @@ object LiveDisplayManager {
         val w = if (cur.isLandscape) cur.preset.height else cur.preset.width
         val h = if (cur.isLandscape) cur.preset.width else cur.preset.height
         scope.launch {
-            ControlsBridge.injectSwipe(cur.displayId, x1 * w, y1 * h, x2 * w, y2 * h)
+            ControlsBridge.injectSwipe(
+                cur.displayId,
+                x1.coerceIn(0f, 1f) * w,
+                y1.coerceIn(0f, 1f) * h,
+                x2.coerceIn(0f, 1f) * w,
+                y2.coerceIn(0f, 1f) * h
+            )
         }
     }
 
@@ -321,11 +428,7 @@ object LiveDisplayManager {
 
     fun toggleAutoClick(instanceKey: String) {
         val cur = _sessions.value[instanceKey] ?: return
-        if (cur.autoClickEnabled) {
-            stopAutoClick(instanceKey)
-        } else {
-            startAutoClick(instanceKey)
-        }
+        if (cur.autoClickEnabled) stopAutoClick(instanceKey) else startAutoClick(instanceKey)
     }
 
     fun startAutoClick(instanceKey: String) {
@@ -370,16 +473,7 @@ object LiveDisplayManager {
                 stopped.forEachIndexed { idx, inst ->
                     if (!isActive) return@launch
                     _batchStatus.value = "Starting ${inst.displayLabel} (${idx + 1}/${stopped.size})..."
-                    startSession(context, inst)
-                    if (inst.isRobloxVariant) {
-                        val target = AutoRecoveryEngine.resolveRejoinLink(context, inst.instanceKey)
-                        if (!target.isNullOrBlank()) {
-                            delay(10_000L)
-                            if (!isActive) return@launch
-                            _batchStatus.value = "Rejoining target for ${inst.displayLabel}..."
-                            AutoRecoveryEngine.dispatchRejoin(context, inst, target)
-                        }
-                    }
+                    startSession(context, inst, triggerAutoJoin = true)
                     if (idx < stopped.lastIndex) {
                         delay(10_000L)
                     }
@@ -392,8 +486,8 @@ object LiveDisplayManager {
     }
 
     fun restartRunningStaggered(context: Context, instances: List<CloneInstance>) {
-        val runningKeys = _sessions.value.keys.toSet()
-        val runningInstances = instances.filter { it.instanceKey in runningKeys }
+        val runningSnapshot = _sessions.value.toMap()
+        val runningInstances = instances.filter { it.instanceKey in runningSnapshot.keys }
         if (runningInstances.isEmpty()) return
         cancelBatch()
         batchJob = scope.launch {
@@ -401,20 +495,19 @@ object LiveDisplayManager {
             try {
                 runningInstances.forEachIndexed { idx, inst ->
                     if (!isActive) return@launch
+                    val prev = runningSnapshot[inst.instanceKey]
                     _batchStatus.value = "Restarting ${inst.displayLabel} (${idx + 1}/${runningInstances.size})..."
                     stopSession(context, inst.instanceKey)
-                    delay(1500L)
-                    startSession(context, inst)
-                    if (inst.isRobloxVariant) {
-                        val target = AutoRecoveryEngine.resolveRejoinLink(context, inst.instanceKey)
-                        if (!target.isNullOrBlank()) {
-                            delay(10_000L)
-                            if (!isActive) return@launch
-                            AutoRecoveryEngine.dispatchRejoin(context, inst, target)
-                        }
-                    }
+                    delay(1800L)
+                    startSession(
+                        context = context,
+                        instance = inst,
+                        preset = prev?.preset ?: NexusPrefs(context).defaultDisplayPreset,
+                        landscape = prev?.isLandscape ?: false,
+                        triggerAutoJoin = true
+                    )
                     if (idx < runningInstances.lastIndex) {
-                        delay(10_000L)
+                        delay(8_000L)
                     }
                 }
             } finally {

@@ -133,6 +133,33 @@ object AutoRecoveryEngine {
         monitorJob = null
     }
 
+    /**
+     * Resolves the Auto-Join target for a clone (works on initial launch even if Disconnect Auto Recovery is off).
+     * Prefers the instance's own target, falling back to the shared Auto-Join target.
+     */
+    suspend fun resolveAutoJoinLink(context: Context, instanceKey: String): String? {
+        val cfg = NexusPrefs(context).loadRecoveryConfig()
+        val target = cfg.targets[instanceKey]
+        val raw = target?.targetUrlOrPlaceId?.ifBlank { cfg.sharedFallbackTarget } ?: cfg.sharedFallbackTarget
+        if (raw.isBlank()) return null
+
+        if ((target?.isPrivateServer == true) || RobloxServerFinder.isPrivateServerLink(raw)) {
+            return RobloxServerFinder.buildStandardJoinUri(raw)
+        }
+
+        if (cfg.preferLowPlayerPublicServers) {
+            val placeId = RobloxServerFinder.parsePlaceId(raw)
+            if (placeId != null && !RobloxServerFinder.isOnCooldown(instanceKey)) {
+                val lowServerUri = RobloxServerFinder.findLowPlayerServerUri(placeId)
+                if (lowServerUri != null) {
+                    RobloxServerFinder.markDispatched(instanceKey)
+                    return lowServerUri
+                }
+            }
+        }
+        return RobloxServerFinder.buildStandardJoinUri(raw)
+    }
+
     suspend fun resolveRejoinLink(context: Context, instanceKey: String): String? {
         val cfg = NexusPrefs(context).loadRecoveryConfig()
         val target = cfg.targets[instanceKey]

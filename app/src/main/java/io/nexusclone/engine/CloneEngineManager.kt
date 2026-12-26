@@ -187,6 +187,9 @@ object CloneEngineManager {
                     ?: return launchForeground(packageName, userId, deepLinkUri)
             }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (deepLinkUri.isNullOrBlank()) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            }
             val options = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && displayId > 0) {
                 ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
             } else {

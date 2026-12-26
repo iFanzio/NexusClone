@@ -28,6 +28,7 @@ import io.nexusclone.data.RecoveryConfig
 import io.nexusclone.data.RecoveryTarget
 import io.nexusclone.recovery.RobloxServerFinder
 import io.nexusclone.ui.theme.FishyBackground
+import io.nexusclone.ui.theme.FishyGhostPillButton
 import io.nexusclone.ui.theme.FishyPrimaryPillButton
 import io.nexusclone.ui.theme.HudCard
 import io.nexusclone.ui.theme.HudColors
@@ -37,9 +38,11 @@ import io.nexusclone.ui.theme.HudStatusPill
 fun RecoveryScreen(
     clones: List<CloneInstance>,
     initialConfig: RecoveryConfig,
-    onSaveConfig: (RecoveryConfig) -> Unit
+    onSaveConfig: (RecoveryConfig) -> Unit,
+    onJoinAllRunningNow: () -> Unit
 ) {
     var config by remember(initialConfig) { mutableStateOf(initialConfig) }
+    var delayText by remember(initialConfig) { mutableStateOf(initialConfig.autoJoinDelaySeconds.toString()) }
     var stallText by remember(initialConfig) { mutableStateOf(initialConfig.unchangedScreenMinutes.toString()) }
     var scheduleText by remember(initialConfig) { mutableStateOf(initialConfig.scheduledRestartMinutes.toString()) }
 
@@ -58,13 +61,63 @@ fun RecoveryScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Auto Recovery", color = HudColors.HeadingInk, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                        Text("Disconnect OCR, freeze recovery & low-player servers", color = HudColors.TextMuted, fontSize = 13.sp)
+                        Text("Auto-Join & Recovery", color = HudColors.HeadingInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        Text("Auto-join PS / Place ID on launch + OCR recovery", color = HudColors.TextMuted, fontSize = 12.sp)
                     }
                     HudStatusPill(
-                        if (config.masterEnabled) "Armed" else "Off",
-                        if (config.masterEnabled) HudColors.Emerald else HudColors.DotIdle
+                        if (config.autoJoinOnLaunch || config.masterEnabled) "Active" else "Off",
+                        if (config.autoJoinOnLaunch || config.masterEnabled) HudColors.Emerald else HudColors.DotIdle
                     )
+                }
+            }
+
+            item {
+                HudCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Auto-Join Game on Launch", color = HudColors.HeadingInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        ToggleRow(
+                            "Auto-Join when starting any clone",
+                            "Automatically joins your PS link, Place ID, or Game URL after launch",
+                            config.autoJoinOnLaunch
+                        ) { config = config.copy(autoJoinOnLaunch = it) }
+
+                        OutlinedTextField(
+                            value = config.sharedFallbackTarget,
+                            onValueChange = { config = config.copy(sharedFallbackTarget = it) },
+                            label = { Text("Private Server link, Place ID, or Game URL") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        OutlinedTextField(
+                            value = delayText,
+                            onValueChange = {
+                                delayText = it.filter { c -> c.isDigit() }
+                                config = config.copy(autoJoinDelaySeconds = delayText.toIntOrNull()?.coerceIn(2, 30) ?: 8)
+                            },
+                            label = { Text("Wait after launch before joining (sec)") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            FishyPrimaryPillButton(
+                                text = "Save",
+                                onClick = { onSaveConfig(config) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            FishyGhostPillButton(
+                                text = "Join Running Now",
+                                onClick = {
+                                    onSaveConfig(config)
+                                    onJoinAllRunningNow()
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
             }
 

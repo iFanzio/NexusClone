@@ -2,6 +2,16 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v1.0.5] - 2026-12-26
+
+### New Features
+- **Auto-Join Game on Launch:** Automatically join a **Private Server link**, **Place ID**, or **Game URL** whenever you launch any clone (`Live`, `Open`, `Start All`, or `Restart`), with configurable post-launch delay and a **Join Running Now** button (plus a 1-tap rocket icon inside Full View).
+
+### Bug Fixes
+- **Fixed in-game touch input in Live Preview:** Unified tap and swipe gesture handling, mapped touches against the exact fitted image bounds (removing letterbox offset), and added Android 10 `input -d <id> touchscreen tap/swipe` fallback for Redfinger and custom ROMs.
+- **Fixed Rotate cutting the screen in half:** Rotating a live session now recreates the `ImageReader` at the swapped `(height × width)` dimensions and binds the new surface to the `VirtualDisplay`.
+- **Fixed Restart jumping to foreground Roblox / black preview:** `Restart` now clears the old task, waits for the new `VirtualDisplay` surface to register, and binds the clone directly onto the new virtual display via `am start --display <id>`.
+
 ## [v1.0.4] - 2026-12-26
 
 ### Highlights

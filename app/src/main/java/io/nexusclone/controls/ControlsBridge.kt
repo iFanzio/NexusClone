@@ -128,15 +128,37 @@ object ControlsBridge {
     }
 
     suspend fun injectTap(displayId: Int, x: Float, y: Float) {
-        execShell("input -d $displayId tap ${x.toInt()} ${y.toInt()}")
+        val ix = x.toInt().coerceAtLeast(1)
+        val iy = y.toInt().coerceAtLeast(1)
+        // Android 10+ supports `input -d <id> tap`; some ROMs require `input touchscreen -d <id> tap`
+        val (code, _) = execShell("input -d $displayId touchscreen tap $ix $iy")
+        if (code != 0) {
+            val (code2, _) = execShell("input -d $displayId tap $ix $iy")
+            if (code2 != 0) {
+                execShell("input touchscreen tap $ix $iy")
+            }
+        }
     }
 
     suspend fun injectSwipe(displayId: Int, x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Int = 220) {
-        execShell("input -d $displayId swipe ${x1.toInt()} ${y1.toInt()} ${x2.toInt()} ${y2.toInt()} $durationMs")
+        val ix1 = x1.toInt().coerceAtLeast(1)
+        val iy1 = y1.toInt().coerceAtLeast(1)
+        val ix2 = x2.toInt().coerceAtLeast(1)
+        val iy2 = y2.toInt().coerceAtLeast(1)
+        val (code, _) = execShell("input -d $displayId touchscreen swipe $ix1 $iy1 $ix2 $iy2 $durationMs")
+        if (code != 0) {
+            val (code2, _) = execShell("input -d $displayId swipe $ix1 $iy1 $ix2 $iy2 $durationMs")
+            if (code2 != 0) {
+                execShell("input touchscreen swipe $ix1 $iy1 $ix2 $iy2 $durationMs")
+            }
+        }
     }
 
     suspend fun injectKeyEvent(displayId: Int, keyCode: Int) {
-        execShell("input -d $displayId keyevent $keyCode")
+        val (code, _) = execShell("input -d $displayId keyevent $keyCode")
+        if (code != 0) {
+            execShell("input keyevent $keyCode")
+        }
     }
 
     suspend fun injectText(displayId: Int, text: String) {
@@ -145,7 +167,10 @@ object ControlsBridge {
             .replace("\"", "\\\"")
             .replace(" ", "%s")
             .replace("'", "\\'")
-        execShell("input -d $displayId text \"$escaped\"")
+        val (code, _) = execShell("input -d $displayId text \"$escaped\"")
+        if (code != 0) {
+            execShell("input text \"$escaped\"")
+        }
     }
 
     private fun execViaShizuku(command: String): Pair<Int, String> {

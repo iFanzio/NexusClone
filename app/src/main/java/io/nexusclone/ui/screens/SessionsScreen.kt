@@ -3,8 +3,10 @@ package io.nexusclone.ui.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
@@ -78,7 +81,8 @@ fun SessionsScreen(
     onCancelBatch: () -> Unit,
     onStopAll: () -> Unit,
     onStopSession: (String) -> Unit,
-    onRetryPreview: (String) -> Unit
+    onRetryPreview: (String) -> Unit,
+    onJoinTarget: (String) -> Unit
 ) {
     var fullScreenKey by remember { mutableStateOf<String?>(null) }
 
@@ -88,6 +92,7 @@ fun SessionsScreen(
             session = fullSession,
             onClose = { fullScreenKey = null },
             onRetryPreview = { onRetryPreview(fullSession.instanceKey) },
+            onJoinTarget = { onJoinTarget(fullSession.instanceKey) },
             onStop = {
                 fullScreenKey = null
                 onStopSession(fullSession.instanceKey)
@@ -287,6 +292,7 @@ private fun FullScreenLiveViewer(
     session: LiveSessionState,
     onClose: () -> Unit,
     onRetryPreview: () -> Unit,
+    onJoinTarget: () -> Unit,
     onStop: () -> Unit
 ) {
     var controlsHidden by remember { mutableStateOf(false) }
@@ -319,6 +325,9 @@ private fun FullScreenLiveViewer(
                 Row {
                     IconButton(onClick = { LiveDisplayManager.sendBack(session.instanceKey) }) {
                         Icon(Icons.Default.ArrowBack, "Back in game", tint = HudColors.HeadingInk)
+                    }
+                    IconButton(onClick = onJoinTarget) {
+                        Icon(Icons.Default.RocketLaunch, "Join saved game", tint = HudColors.Emerald)
                     }
                     IconButton(onClick = { showAutoClickerPanel = !showAutoClickerPanel }) {
                         Icon(
@@ -395,47 +404,56 @@ private fun FullScreenLiveViewer(
             }
         }
 
+        val frameW = (if (session.isLandscape) session.preset.height else session.preset.width).toFloat()
+        val frameH = (if (session.isLandscape) session.preset.width else session.preset.height).toFloat()
+
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .pointerInput(session.instanceKey, placingTarget) {
-                    detectTapGestures(
-                        onDoubleTap = { if (controlsHidden) controlsHidden = false },
-                        onTap = { offset ->
-                            val nx = offset.x / size.width.coerceAtLeast(1)
-                            val ny = offset.y / size.height.coerceAtLeast(1)
-                            if (placingTarget) {
-                                LiveDisplayManager.setAutoClickTarget(session.instanceKey, nx, ny)
-                                placingTarget = false
-                            } else {
-                                LiveDisplayManager.sendTap(session.instanceKey, nx, ny)
-                            }
+                .pointerInput(session.instanceKey, placingTarget, frameW, frameH, controlsHidden) {
+                    fun mapToNormalized(pos: Offset): Pair<Float, Float> {
+                        val boxW = size.width.coerceAtLeast(1).toFloat()
+                        val boxH = size.height.coerceAtLeast(1).toFloat()
+                        val scale = minOf(boxW / frameW, boxH / frameH)
+                        val fittedW = frameW * scale
+                        val fittedH = frameH * scale
+                        val offsetX = (boxW - fittedW) / 2f
+                        val offsetY = (boxH - fittedH) / 2f
+                        val nx = ((pos.x - offsetX) / fittedW).coerceIn(0f, 1f)
+                        val ny = ((pos.y - offsetY) / fittedH).coerceIn(0f, 1f)
+                        return nx to ny
+                    }
+
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val startPos = down.position
+                        var lastPos = startPos
+                        var moved = false
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull() ?: break
+                            lastPos = change.position
+                            val dx = lastPos.x - startPos.x
+                            val dy = lastPos.y - startPos.y
+                            if (dx * dx + dy * dy > 324f) moved = true // > 18px
+                            if (!change.pressed) break
                         }
-                    )
-                }
-                .pointerInput(session.instanceKey, placingTarget) {
-                    if (placingTarget) return@pointerInput
-                    var startX = 0f
-                    var startY = 0f
-                    var endX = 0f
-                    var endY = 0f
-                    detectDragGestures(
-                        onDragStart = { pos ->
-                            startX = pos.x; startY = pos.y; endX = pos.x; endY = pos.y
-                        },
-                        onDrag = { change, _ ->
-                            endX = change.position.x; endY = change.position.y
-                        },
-                        onDragEnd = {
-                            val w = size.width.coerceAtLeast(1).toFloat()
-                            val h = size.height.coerceAtLeast(1).toFloat()
-                            LiveDisplayManager.sendSwipe(
-                                session.instanceKey,
-                                startX / w, startY / h, endX / w, endY / h
-                            )
+                        if (controlsHidden && !moved && startPos.y < 120f) {
+                            controlsHidden = false
+                            return@awaitEachGesture
                         }
-                    )
+                        val (nx1, ny1) = mapToNormalized(startPos)
+                        if (placingTarget) {
+                            LiveDisplayManager.setAutoClickTarget(session.instanceKey, nx1, ny1)
+                            placingTarget = false
+                        } else if (moved) {
+                            val (nx2, ny2) = mapToNormalized(lastPos)
+                            LiveDisplayManager.sendSwipe(session.instanceKey, nx1, ny1, nx2, ny2)
+                        } else {
+                            LiveDisplayManager.sendTap(session.instanceKey, nx1, ny1)
+                        }
+                    }
                 },
             contentAlignment = Alignment.Center
         ) {
@@ -451,11 +469,16 @@ private fun FullScreenLiveViewer(
                 Text("Live Virtual Display #${session.displayId}", color = Color(0xFF94A3B8))
             }
 
-            // Crosshair overlay when Auto Clicker is active or being configured
+            // Crosshair overlay mapped to exact fitted image bounds
             if (session.autoClickEnabled || showAutoClickerPanel || placingTarget) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val cx = session.autoClickX * size.width
-                    val cy = session.autoClickY * size.height
+                    val scale = minOf(size.width / frameW, size.height / frameH)
+                    val fittedW = frameW * scale
+                    val fittedH = frameH * scale
+                    val ox = (size.width - fittedW) / 2f
+                    val oy = (size.height - fittedH) / 2f
+                    val cx = ox + session.autoClickX * fittedW
+                    val cy = oy + session.autoClickY * fittedH
                     val ringColor = if (session.autoClickEnabled) Color(0xFF3BA55D) else Color(0xFFC9852C)
                     drawCircle(ringColor, radius = 34f, center = Offset(cx, cy), style = Stroke(4f))
                     drawLine(ringColor, Offset(cx - 46f, cy), Offset(cx + 46f, cy), strokeWidth = 3f)

@@ -221,6 +221,12 @@ class NexusActivity : ComponentActivity() {
                             onStopSession = { key -> LiveDisplayManager.stopSession(this@NexusActivity, key) },
                             onRetryPreview = { key ->
                                 scope.launch { LiveDisplayManager.retryPreview(this@NexusActivity, key) }
+                            },
+                            onJoinTarget = { key ->
+                                scope.launch {
+                                    val ok = LiveDisplayManager.joinTargetOnSession(this@NexusActivity, key)
+                                    toast(if (ok) "Joining saved game target..." else "Set a PS link / Place ID in Auto-Join tab first")
+                                }
                             }
                         )
 
@@ -230,7 +236,11 @@ class NexusActivity : ComponentActivity() {
                             onSaveConfig = { updated ->
                                 recoveryConfig = updated
                                 prefs.saveRecoveryConfig(updated)
-                                toast("Saved Auto Recovery settings")
+                                toast("Saved Auto-Join & Recovery settings")
+                            },
+                            onJoinAllRunningNow = {
+                                LiveDisplayManager.joinAllRunningNow(this@NexusActivity)
+                                toast("Dispatching Auto-Join to running sessions...")
                             }
                         )
 

@@ -84,6 +84,8 @@ data class RecoveryTarget(
 
 data class RecoveryConfig(
     val masterEnabled: Boolean = false,
+    val autoJoinOnLaunch: Boolean = true,
+    val autoJoinDelaySeconds: Int = 8,
     val ocrDisconnectEnabled: Boolean = true,
     val unchangedScreenEnabled: Boolean = true,
     val unchangedScreenMinutes: Int = 5,
