@@ -66,6 +66,7 @@ import java.io.File
 @Composable
 fun VaultScreen(
     clones: List<CloneInstance>,
+    initialCloneKey: String? = null,
     cookies: List<CookieSessionEntry>,
     backups: List<BackupArchiveInfo>,
     onImportFileToDir: (File, () -> Unit) -> Unit,
@@ -113,6 +114,7 @@ fun VaultScreen(
             when (tabIndex) {
                 0 -> CloneFilesTab(
                     clones = clones,
+                    initialCloneKey = initialCloneKey,
                     onImportFileToDir = onImportFileToDir,
                     onSyncFileToAllClones = onSyncFileToAllClones
                 )
@@ -138,6 +140,7 @@ fun VaultScreen(
 @Composable
 private fun CloneFilesTab(
     clones: List<CloneInstance>,
+    initialCloneKey: String? = null,
     onImportFileToDir: (File, () -> Unit) -> Unit,
     onSyncFileToAllClones: (File, String, Boolean) -> Unit
 ) {
@@ -152,7 +155,10 @@ private fun CloneFilesTab(
         return
     }
 
-    var selectedCloneIdx by remember { mutableIntStateOf(0) }
+    val startIdx = remember(clones, initialCloneKey) {
+        clones.indexOfFirst { it.instanceKey == initialCloneKey }.takeIf { it >= 0 } ?: 0
+    }
+    var selectedCloneIdx by remember(startIdx) { mutableIntStateOf(startIdx) }
     val activeClone = clones[selectedCloneIdx.coerceIn(0, clones.lastIndex)]
     var useExternal by remember { mutableStateOf(true) }
     var currentDir by remember(activeClone.instanceKey, useExternal) {

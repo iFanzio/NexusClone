@@ -115,6 +115,8 @@ class NexusActivity : ComponentActivity() {
             NexusTheme(mode = themeMode, palette = themePalette) {
                 val scope = rememberCoroutineScope()
                 var selectedTab by remember { mutableIntStateOf(0) }
+                var settingsInitialSection by remember { mutableIntStateOf(0) }
+                var vaultInitialCloneKey by remember { mutableStateOf<String?>(null) }
                 var isFullScreenSession by remember { mutableStateOf(false) }
                 var clones by remember { mutableStateOf<List<CloneInstance>>(emptyList()) }
                 var hostApps by remember { mutableStateOf<List<HostAppItem>>(emptyList()) }
@@ -232,9 +234,14 @@ class NexusActivity : ComponentActivity() {
                                 toast("Deleted ${inst.displayLabel}")
                                 refreshAll()
                             },
-                            onOpenControls = { selectedTab = 4 },
-                            onOpenLogs = { selectedTab = 4 },
-                            onCopyDiagnostics = { copyDiagnostics(clones.size) },
+                            onOpenCloneFiles = { inst ->
+                                vaultInitialCloneKey = inst.instanceKey
+                                selectedTab = 3
+                            },
+                            onOpenControls = {
+                                settingsInitialSection = 2
+                                selectedTab = 4
+                            },
                             onConnectRootQuick = {
                                 val ok = ControlsBridge.connectRoot()
                                 toast(if (ok) "Root connected!" else "Root (su) unavailable")
@@ -274,6 +281,7 @@ class NexusActivity : ComponentActivity() {
                         2 -> RecoveryScreen(
                             clones = clones,
                             initialConfig = recoveryConfig,
+                            initialDiscord = discordConfig,
                             onSaveConfig = { updated ->
                                 recoveryConfig = updated
                                 prefs.saveRecoveryConfig(updated)
@@ -282,11 +290,24 @@ class NexusActivity : ComponentActivity() {
                             onJoinAllRunningNow = {
                                 LiveDisplayManager.joinAllRunningNow(this@NexusActivity)
                                 toast("Dispatching Auto-Join to running sessions...")
+                            },
+                            onSaveDiscord = { cfg ->
+                                discordConfig = cfg
+                                prefs.saveDiscordConfig(cfg)
+                                toast("Saved Discord Live Report settings")
+                            },
+                            onSendDiscordReport = { cfg ->
+                                scope.launch {
+                                    toast("Sending Live Report to Discord...")
+                                    val res = DiscordAlertSender.sendTest(this@NexusActivity, cfg)
+                                    toast(res.fold(onSuccess = { "Discord Live Report sent!" }, onFailure = { "Webhook error: ${it.message}" }))
+                                }
                             }
                         )
 
                         3 -> VaultScreen(
                             clones = clones,
+                            initialCloneKey = vaultInitialCloneKey,
                             cookies = cookies,
                             backups = backups,
                             onImportFileToDir = { destDir, onDone ->
@@ -357,6 +378,7 @@ class NexusActivity : ComponentActivity() {
                         )
 
                         else -> SettingsScreen(
+                            initialSection = settingsInitialSection,
                             themeMode = themeMode,
                             themePalette = themePalette,
                             displayPreset = displayPreset,
@@ -372,7 +394,6 @@ class NexusActivity : ComponentActivity() {
                             discoveredConnectPort = connectPort,
                             isSearchingAdb = isSearchingAdb,
                             logs = logs,
-                            discordConfig = discordConfig,
                             onSelectThemeMode = { m ->
                                 themeMode = m
                                 prefs.themeMode = m
@@ -467,18 +488,6 @@ class NexusActivity : ComponentActivity() {
                                     }
                                 }
                             },
-                            onSaveDiscord = { cfg ->
-                                discordConfig = cfg
-                                prefs.saveDiscordConfig(cfg)
-                                toast("Saved Discord Live Report settings")
-                            },
-                            onTestDiscord = { cfg ->
-                                scope.launch {
-                                    toast("Sending Live Report to Discord...")
-                                    val res = DiscordAlertSender.sendTest(this@NexusActivity, cfg)
-                                    toast(res.fold(onSuccess = { "Discord Live Report sent!" }, onFailure = { "Webhook error: ${it.message}" }))
-                                }
-                            },
                             onClearLogs = {
                                 ActivityLogStore.clear()
                                 toast("Cleared local logs")
@@ -559,7 +568,7 @@ class NexusActivity : ComponentActivity() {
                             val tabs = listOf(
                                 "Dashboard" to Icons.Default.Dashboard,
                                 "Live" to Icons.Default.Tv,
-                                "Recovery" to Icons.Default.AutoFixHigh,
+                                "Auto" to Icons.Default.AutoFixHigh,
                                 "Vault" to Icons.Default.Lock,
                                 "Settings" to Icons.Default.Settings
                             )

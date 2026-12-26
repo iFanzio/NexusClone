@@ -89,9 +89,8 @@ fun DashboardScreen(
     onStopInstance: (CloneInstance) -> Unit,
     onClearData: (CloneInstance) -> Unit,
     onDeleteInstance: (CloneInstance) -> Unit,
+    onOpenCloneFiles: (CloneInstance) -> Unit,
     onOpenControls: () -> Unit,
-    onOpenLogs: () -> Unit,
-    onCopyDiagnostics: () -> Unit,
     onConnectRootQuick: () -> Unit,
     onConnectShizukuQuick: () -> Unit
 ) {
@@ -153,12 +152,6 @@ fun DashboardScreen(
                     }
                 }
                 Row {
-                    IconButton(onClick = onOpenLogs, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Default.ReceiptLong, contentDescription = "Logs", tint = HudColors.HeadingInk, modifier = Modifier.size(19.dp))
-                    }
-                    IconButton(onClick = onCopyDiagnostics, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Default.BugReport, contentDescription = "Diagnostics", tint = HudColors.HeadingInk, modifier = Modifier.size(19.dp))
-                    }
                     IconButton(onClick = onRefresh, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = HudColors.HeadingInk, modifier = Modifier.size(19.dp))
                     }
@@ -397,6 +390,9 @@ fun DashboardScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceEvenly
                                 ) {
+                                    IconButton(onClick = { onOpenCloneFiles(inst) }, modifier = Modifier.size(30.dp)) {
+                                        Icon(Icons.Default.FolderOpen, "Files", tint = HudColors.Cyan, modifier = Modifier.size(16.dp))
+                                    }
                                     IconButton(onClick = { onStopInstance(inst) }, modifier = Modifier.size(30.dp)) {
                                         Icon(Icons.Default.Stop, "Stop", tint = HudColors.Amber, modifier = Modifier.size(16.dp))
                                     }

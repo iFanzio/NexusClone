@@ -2,6 +2,15 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v1.1.0] - 2026-12-26
+
+### Information Architecture & Reorganization
+- **Dashboard:** Focused purely on managing & launching your clones, with a direct **Files** shortcut icon on every clone card and a 1-tap Controls Bridge chip (removed out-of-place Logs & Diagnostics buttons).
+- **Live:** Dedicated to active sessions — live CPU/Cores/RAM/Uptime telemetry, `1×/2×/3×/4×` resizable preview grid, auto-aspect previews, per-clone RAM, and Full View controls.
+- **Auto (reorganized):** Cleanly split into **`Auto-Join & OCR`** and **`Discord Reports`** (moved Discord Webhooks out of Settings into Automation where scheduled reporting belongs, featuring the new thin monochrome 3D **NEXUS CLONE** chrome banner).
+- **Vault:** Unified data hub with **`Files`** (Clone File Explorer with Delta Autoexec shortcut & Sync-to-All), **`Cookies`**, and **`Backups`**.
+- **Settings:** Cleanly focused on **`Appearance`** (Light/Dark/Pure Black + 5 palettes), **`Engine`** (Display Presets + Custom), **`Controls`** (Root/Shizuku/Wireless ADB), and **`Logs & System`** (Activity Logs, Diagnostics, Check Updates).
+
 ## [v1.0.8] - 2026-12-26
 
 ### New Features

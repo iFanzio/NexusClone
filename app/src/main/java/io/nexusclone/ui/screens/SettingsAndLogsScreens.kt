@@ -59,6 +59,7 @@ import java.util.Locale
 
 @Composable
 fun SettingsScreen(
+    initialSection: Int = 0,
     themeMode: ThemeMode,
     themePalette: ThemePalette,
     displayPreset: DisplayPreset,
@@ -74,7 +75,6 @@ fun SettingsScreen(
     discoveredConnectPort: Int?,
     isSearchingAdb: Boolean,
     logs: List<ActivityLogEntry>,
-    discordConfig: DiscordAlertConfig,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectThemePalette: (ThemePalette) -> Unit,
     onSelectPreset: (DisplayPreset) -> Unit,
@@ -92,13 +92,11 @@ fun SettingsScreen(
     onManualAdbConnect: (String, Int) -> Unit,
     onOpenWirelessDebugSettings: () -> Unit,
     onRequestBatteryOptimization: () -> Unit,
-    onSaveDiscord: (DiscordAlertConfig) -> Unit,
-    onTestDiscord: (DiscordAlertConfig) -> Unit,
     onClearLogs: () -> Unit,
     onCopyDiagnostics: () -> Unit,
     onCheckUpdates: () -> Unit
 ) {
-    var section by remember { mutableIntStateOf(0) } // 0=Appearance, 1=Engine, 2=Controls, 3=Webhooks
+    var section by remember(initialSection) { mutableIntStateOf(initialSection) } // 0=Appearance, 1=Engine, 2=Controls, 3=Logs & System
 
     FishyBackground {
         Column(
@@ -107,7 +105,7 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Text("Settings", color = HudColors.HeadingInk, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text("Themes, Display Presets, Controls & Live Webhooks", color = HudColors.TextMuted, fontSize = 12.sp)
+            Text("Appearance, Engine, Controls & System Logs", color = HudColors.TextMuted, fontSize = 12.sp)
             Spacer(Modifier.height(10.dp))
 
             Row(
@@ -116,7 +114,7 @@ fun SettingsScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf("Appearance", "Engine", "Controls", "Webhooks").forEachIndexed { idx, title ->
+                listOf("Appearance", "Engine", "Controls", "Logs & System").forEachIndexed { idx, title ->
                     if (section == idx) {
                         FishyPrimaryPillButton(title, onClick = { section = idx })
                     } else {
@@ -150,9 +148,7 @@ fun SettingsScreen(
                     onToggleDaemon = onToggleDaemon,
                     onToggleGms = onToggleGms,
                     onRequestAllFilesAccess = onRequestAllFilesAccess,
-                    onRequestBatteryOptimization = onRequestBatteryOptimization,
-                    onCopyDiagnostics = onCopyDiagnostics,
-                    onCheckUpdates = onCheckUpdates
+                    onRequestBatteryOptimization = onRequestBatteryOptimization
                 )
                 2 -> ControlsSetupSection(
                     controlsMode = controlsMode,
@@ -167,12 +163,11 @@ fun SettingsScreen(
                     onManualAdbConnect = onManualAdbConnect,
                     onOpenWirelessDebugSettings = onOpenWirelessDebugSettings
                 )
-                else -> LogsAndDiscordSection(
+                else -> LogsAndSystemSection(
                     logs = logs,
-                    initialDiscord = discordConfig,
-                    onSaveDiscord = onSaveDiscord,
-                    onTestDiscord = onTestDiscord,
-                    onClearLogs = onClearLogs
+                    onClearLogs = onClearLogs,
+                    onCopyDiagnostics = onCopyDiagnostics,
+                    onCheckUpdates = onCheckUpdates
                 )
             }
         }
@@ -316,9 +311,7 @@ private fun EngineSettingsSection(
     onToggleDaemon: (Boolean) -> Unit,
     onToggleGms: (Boolean) -> Unit,
     onRequestAllFilesAccess: () -> Unit,
-    onRequestBatteryOptimization: () -> Unit,
-    onCopyDiagnostics: () -> Unit,
-    onCheckUpdates: () -> Unit
+    onRequestBatteryOptimization: () -> Unit
 ) {
     var wText by remember(customDisplayConfig) { mutableStateOf(customDisplayConfig.width.toString()) }
     var hText by remember(customDisplayConfig) { mutableStateOf(customDisplayConfig.height.toString()) }
@@ -421,12 +414,6 @@ private fun EngineSettingsSection(
                 FishyGhostPillButton("Ignore Battery Opt", onClick = onRequestBatteryOptimization, modifier = Modifier.weight(1f))
             }
         }
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FishyGhostPillButton("Copy Diagnostics", onClick = onCopyDiagnostics, modifier = Modifier.weight(1f))
-                FishyPrimaryPillButton("Check Updates", onClick = onCheckUpdates, modifier = Modifier.weight(1f))
-            }
-        }
     }
 }
 
@@ -521,15 +508,12 @@ private fun ControlsSetupSection(
 }
 
 @Composable
-private fun LogsAndDiscordSection(
+private fun LogsAndSystemSection(
     logs: List<ActivityLogEntry>,
-    initialDiscord: DiscordAlertConfig,
-    onSaveDiscord: (DiscordAlertConfig) -> Unit,
-    onTestDiscord: (DiscordAlertConfig) -> Unit,
-    onClearLogs: () -> Unit
+    onClearLogs: () -> Unit,
+    onCopyDiagnostics: () -> Unit,
+    onCheckUpdates: () -> Unit
 ) {
-    var discord by remember(initialDiscord) { mutableStateOf(initialDiscord) }
-    var newWebhookInput by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf<LogEventType?>(null) }
     val fmt = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
 
@@ -541,74 +525,15 @@ private fun LogsAndDiscordSection(
         item {
             HudCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Discord Live Reports & Webhooks", color = HudColors.HeadingInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    ToggleRow("Enable Discord Reports", "Sends NexusClone banner + CPU/RAM telemetry + active clients", discord.enabled) {
-                        discord = discord.copy(enabled = it)
-                    }
-                    ToggleRow("Attach Live Screenshot", "Stitches running Live previews into the Discord embed", discord.includeScreenshot) {
-                        discord = discord.copy(includeScreenshot = it)
-                    }
-
-                    Text("Report Interval", color = HudColors.TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf(0 to "Off", 5 to "5m", 10 to "10m", 15 to "15m", 30 to "30m", 60 to "60m").forEach { (mins, lbl) ->
-                            FilterChip(
-                                selected = discord.reportIntervalMinutes == mins,
-                                onClick = { discord = discord.copy(reportIntervalMinutes = mins) },
-                                label = { Text(lbl, fontSize = 11.sp) }
-                            )
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = newWebhookInput,
-                        onValueChange = { newWebhookInput = it },
-                        label = { Text(if (discord.webhookUrl.isNotBlank()) "Webhook saved (leave blank to keep)" else "Paste Discord Webhook URL") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    Text("Updates & Diagnostics", color = HudColors.HeadingInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Check GitHub Releases for your installed APK variant or copy a redacted support diagnostics report.",
+                        color = HudColors.TextMuted,
+                        fontSize = 12.sp
                     )
-                    OutlinedTextField(
-                        value = discord.deviceNickname,
-                        onValueChange = { discord = discord.copy(deviceNickname = it) },
-                        label = { Text("Device nickname (e.g. Redfinger VIP-1)") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        FishyPrimaryPillButton(
-                            "Save",
-                            onClick = {
-                                val resolved = discord.copy(webhookUrl = newWebhookInput.ifBlank { discord.webhookUrl })
-                                discord = resolved
-                                newWebhookInput = ""
-                                onSaveDiscord(resolved)
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        FishyGhostPillButton(
-                            "Send Report",
-                            onClick = {
-                                val resolved = discord.copy(webhookUrl = newWebhookInput.ifBlank { discord.webhookUrl })
-                                discord = resolved
-                                onSaveDiscord(resolved)
-                                onTestDiscord(resolved)
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        FishyGhostPillButton(
-                            "Remove",
-                            onClick = {
-                                discord = discord.copy(webhookUrl = "", enabled = false)
-                                newWebhookInput = ""
-                                onSaveDiscord(discord)
-                            },
-                            textColor = HudColors.Crimson
-                        )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FishyPrimaryPillButton("Check Updates", onClick = onCheckUpdates, modifier = Modifier.weight(1f))
+                        FishyGhostPillButton("Copy Diagnostics", onClick = onCopyDiagnostics, modifier = Modifier.weight(1f))
                     }
                 }
             }
