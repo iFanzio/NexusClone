@@ -2,6 +2,11 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v1.1.1] - 2026-12-26
+
+### Bug Fixes
+- **Discord Webhook Banner Cache Fix:** Cache-busted the `NEXUS CLONE` banner URL (`?v=111`) so Discord's CDN proxy immediately fetches the new thin monochrome 3D chrome banner instead of serving the cached old banner, and matched the banner embed accent bar to chrome white (`#E5E7EB`).
+
 ## [v1.1.0] - 2026-12-26
 
 ### Information Architecture & Reorganization

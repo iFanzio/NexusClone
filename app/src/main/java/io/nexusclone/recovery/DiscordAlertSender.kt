@@ -37,7 +37,7 @@ import java.util.concurrent.TimeUnit
 
 object DiscordAlertSender {
     private const val BANNER_URL =
-        "https://raw.githubusercontent.com/iFanzio/NexusClone/main/assets/nexus_banner.png"
+        "https://raw.githubusercontent.com/iFanzio/NexusClone/main/assets/nexus_banner.png?v=111"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val client = OkHttpClient.Builder()
@@ -160,7 +160,7 @@ object DiscordAlertSender {
                 } else null
 
                 val bannerEmbed = JSONObject().apply {
-                    put("color", 0x7B8CFF)
+                    put("color", 0xE5E7EB)
                     put("image", JSONObject().put("url", BANNER_URL))
                 }
 
