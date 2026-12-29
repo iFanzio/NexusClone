@@ -64,6 +64,8 @@ import io.nexusclone.ui.theme.FishyPrimaryPillButton
 import io.nexusclone.ui.theme.HudCard
 import io.nexusclone.ui.theme.HudColors
 import io.nexusclone.ui.theme.HudStatusPill
+import io.nexusclone.ui.theme.NexusCheckbox
+import io.nexusclone.ui.theme.NexusLoadingButton
 import io.nexusclone.vault.CookieSessionManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -155,8 +157,10 @@ fun AccountsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FishyGhostPillButton(
-                        text = if (checkingAll) "Checking $checkProgress/${cookies.size}..." else "Check All Status",
+                    NexusLoadingButton(
+                        text = "Check All Status",
+                        loadingText = "Checking $checkProgress/${cookies.size}...",
+                        isLoading = checkingAll,
                         onClick = {
                             if (!checkingAll) {
                                 scope.launch {
@@ -174,7 +178,7 @@ fun AccountsScreen(
                             }
                         },
                         modifier = Modifier.weight(1f),
-                        leadingIcon = { Icon(Icons.Default.VerifiedUser, null, tint = HudColors.Emerald, modifier = Modifier.size(14.dp)) }
+                        leadingIcon = { Icon(Icons.Default.VerifiedUser, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
                     )
                     FishyGhostPillButton(
                         text = "Export",
@@ -237,7 +241,7 @@ fun AccountsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 if (selectMode) {
-                                    Checkbox(
+                                    NexusCheckbox(
                                         checked = isSelected,
                                         onCheckedChange = {
                                             selectedIds = if (it) selectedIds + entry.id else selectedIds - entry.id

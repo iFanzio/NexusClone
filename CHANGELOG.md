@@ -2,6 +2,17 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v2.2.0] - 2026-12-29
+
+### Smart Sequential Start-All Queue
+- **Wait Until Previous Clone Loads In-Game:** `Start All` now yields CPU priority on already-running clones while each new clone boots, waits until the current clone actually finishes loading into the game (via Roblox log + live frame/RAM settle check, with a safe timeout), and only then starts the next clone — eliminating multi-instance boot lag!
+
+### Android 8–16 VirtualDisplay & Shizuku / Wireless ADB Preview Fix
+- **Fixed White-Splash / Black-Screen Freeze on Android 12–16:** Upgraded `ImageReader` to 4-buffer `HardwareBuffer` (`USAGE_GPU_SAMPLED_IMAGE | USAGE_CPU_READ_OFTEN` on API 29+, 4-buffer fallback on Android 8–9), declared interactive touch + rotation VirtualDisplay flags on API 31+, added a 600ms awake handoff window in `DisplayGatewayActivity` (`FLAG_KEEP_SCREEN_ON`), and added `--windowingMode 1` + `KEYCODE_WAKEUP` so Roblox's 3D Vulkan/GLES `SurfaceView` renders cleanly on newer Android phones without breaking Android 10 Root or losing any saved data.
+
+### Zero-Overhead Micro-Interactions (`transitions.dev`-Inspired)
+- Added pure event-driven Compose spring animations (`0% CPU` when idle while farming): **Sliding Tabs** (`Compact | Detailed`, `Clones | Files | Backups`), **Spring Toggle Switches**, **Animated Checkboxes**, **Morphing Loading Buttons**, **Animated Focus Rings**, **Expandable Accordions**, and **Pop-in Notification Badges** on navigation icons.
+
 ## [v2.1.0] - 2026-12-27
 
 ### Consistent UI/UX Overhaul & Slimmer APK

@@ -61,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
@@ -82,6 +83,8 @@ import io.nexusclone.ui.theme.FishyPrimaryPillButton
 import io.nexusclone.ui.theme.HudCard
 import io.nexusclone.ui.theme.HudColors
 import io.nexusclone.ui.theme.HudStatusPill
+import io.nexusclone.ui.theme.NexusFocusRing
+import io.nexusclone.ui.theme.NexusSlidingTabs
 import io.nexusclone.vault.CloneFileItem
 import io.nexusclone.vault.CloneFileManager
 import java.io.File
@@ -157,63 +160,40 @@ fun LibraryScreen(
 
             Spacer(Modifier.height(10.dp))
 
-            // Consistent Crisp Segmented Sub-Nav: Clones | Files | Backups
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = HudColors.tokens.ghostBg,
-                border = BorderStroke(1.dp, HudColors.tokens.cardBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    listOf("Clones", "Files", "Backups").forEachIndexed { idx, label ->
-                        val selected = subTab == idx
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (selected) HudColors.tokens.btnMid else Color.Transparent,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { subTab = idx }
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 7.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    label,
-                                    color = if (selected) Color.White else HudColors.TextMuted,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            // Smooth Sliding Segmented Sub-Nav: Clones | Files | Backups
+            NexusSlidingTabs(
+                tabs = listOf("Clones", "Files", "Backups"),
+                selectedIndex = subTab,
+                onSelect = { subTab = it }
+            )
 
             Spacer(Modifier.height(10.dp))
 
             when (subTab) {
                 0 -> {
-                    // Search + Bulk Add Clones + APK
+                    // Search with spring Focus Ring + Bulk Add Clones + APK
+                    var searchFocused by remember { mutableStateOf(false) }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = { Text("Search clones...", fontSize = 12.sp) },
-                            leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(16.dp)) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
+                        NexusFocusRing(
+                            focused = searchFocused,
                             modifier = Modifier.weight(1f)
-                        )
+                        ) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text("Search clones...", fontSize = 12.sp) },
+                                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(16.dp)) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onFocusChanged { searchFocused = it.isFocused }
+                            )
+                        }
                         FishyPrimaryPillButton(
                             text = "+ Add",
                             onClick = {

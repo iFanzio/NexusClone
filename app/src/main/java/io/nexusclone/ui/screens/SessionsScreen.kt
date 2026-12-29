@@ -93,6 +93,9 @@ import io.nexusclone.ui.theme.FishyPrimaryPillButton
 import io.nexusclone.ui.theme.HudCard
 import io.nexusclone.ui.theme.HudColors
 import io.nexusclone.ui.theme.HudStatusPill
+import io.nexusclone.ui.theme.NexusLoadingButton
+import io.nexusclone.ui.theme.NexusSlidingTabs
+import io.nexusclone.ui.theme.NexusToggle
 import java.util.Locale
 
 @Composable
@@ -191,8 +194,10 @@ fun SessionsScreen(
                             Icon(Icons.Default.Stop, "Stop All", tint = HudColors.Crimson, modifier = Modifier.size(18.dp))
                         }
                     }
-                    FishyPrimaryPillButton(
+                    NexusLoadingButton(
                         text = "Start All",
+                        loadingText = "Queue...",
+                        isLoading = batchStatus != null,
                         onClick = onStartAll,
                         leadingIcon = { Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(15.dp)) }
                     )
@@ -233,23 +238,12 @@ fun SessionsScreen(
 
             Spacer(Modifier.height(10.dp))
 
-            // Crisp Segmented View Switcher: Compact | Detailed (below header & usage)
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = HudColors.tokens.ghostBg,
-                border = BorderStroke(1.dp, HudColors.tokens.cardBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    ModePill("Compact", selected = !isDetailedMode, modifier = Modifier.weight(1f)) { onSetDetailedMode(false) }
-                    ModePill("Detailed", selected = isDetailedMode, modifier = Modifier.weight(1f)) { onSetDetailedMode(true) }
-                }
-            }
+            // Smooth Sliding Segmented View Switcher: Compact | Detailed
+            NexusSlidingTabs(
+                tabs = listOf("Compact", "Detailed"),
+                selectedIndex = if (isDetailedMode) 1 else 0,
+                onSelect = { onSetDetailedMode(it == 1) }
+            )
 
             if (batchStatus != null) {
                 Spacer(Modifier.height(8.dp))
@@ -763,7 +757,7 @@ private fun DetailedSessionView(
                             Text("Auto-rejoin", color = HudColors.HeadingInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             Text("Log + OCR watchdog & timed refresh", color = HudColors.TextMuted, fontSize = 11.sp)
                         }
-                        Switch(
+                        NexusToggle(
                             checked = recoveryConfig.masterEnabled,
                             onCheckedChange = onToggleAutoRejoin
                         )
@@ -863,7 +857,7 @@ private fun DetailedSessionView(
                             Text("Mute audio", color = HudColors.HeadingInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             Text("Silence game audio for this instance", color = HudColors.TextMuted, fontSize = 11.sp)
                         }
-                        Switch(
+                        NexusToggle(
                             checked = focused.muteAudio,
                             onCheckedChange = { LiveDisplayManager.setMuteAudio(context, focused.instanceKey, it) }
                         )

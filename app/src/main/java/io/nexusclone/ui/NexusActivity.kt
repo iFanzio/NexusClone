@@ -79,6 +79,7 @@ import io.nexusclone.ui.screens.SettingsScreen
 import io.nexusclone.ui.theme.FishyGhostPillButton
 import io.nexusclone.ui.theme.FishyPrimaryPillButton
 import io.nexusclone.ui.theme.HudColors
+import io.nexusclone.ui.theme.NexusBadge
 import io.nexusclone.ui.theme.NexusTheme
 import io.nexusclone.vault.CloneBackupManager
 import io.nexusclone.vault.CloneFileManager
@@ -582,8 +583,8 @@ class NexusActivity : ComponentActivity() {
                                     letterSpacing = 0.8.sp,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
-                                SidebarNavItem("Sessions", Icons.Default.Tv, selectedTab == 0) { selectedTab = 0 }
-                                SidebarNavItem("Library", Icons.Default.Apps, selectedTab == 1) { selectedTab = 1 }
+                                SidebarNavItem("Sessions", Icons.Default.Tv, selectedTab == 0, badgeCount = liveSessions.size) { selectedTab = 0 }
+                                SidebarNavItem("Library", Icons.Default.Apps, selectedTab == 1, badgeCount = clones.size) { selectedTab = 1 }
 
                                 Spacer(Modifier.height(8.dp))
                                 Text(
@@ -666,12 +667,21 @@ class NexusActivity : ComponentActivity() {
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
-                                        Icon(
-                                            icon,
-                                            contentDescription = label,
-                                            tint = if (selected) HudColors.HeadingInk else HudColors.TextSubtle,
-                                            modifier = Modifier.size(19.dp)
-                                        )
+                                        Box(contentAlignment = Alignment.TopEnd) {
+                                            Icon(
+                                                icon,
+                                                contentDescription = label,
+                                                tint = if (selected) HudColors.HeadingInk else HudColors.TextSubtle,
+                                                modifier = Modifier.size(19.dp)
+                                            )
+                                            if (idx == 0 && liveSessions.isNotEmpty()) {
+                                                NexusBadge(
+                                                    count = liveSessions.size,
+                                                    color = HudColors.Emerald,
+                                                    modifier = Modifier.padding(start = 14.dp)
+                                                )
+                                            }
+                                        }
                                         Text(
                                             label,
                                             color = if (selected) HudColors.HeadingInk else HudColors.TextSubtle,
@@ -759,6 +769,7 @@ private fun SidebarNavItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
+    badgeCount: Int = 0,
     onClick: () -> Unit
 ) {
     Row(
@@ -769,19 +780,27 @@ private fun SidebarNavItem(
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Icon(
-            icon,
-            contentDescription = label,
-            tint = if (selected) HudColors.HeadingInk else HudColors.TextSubtle,
-            modifier = Modifier.size(18.dp)
-        )
-        Text(
-            label,
-            color = if (selected) HudColors.HeadingInk else HudColors.TextMuted,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = if (selected) HudColors.HeadingInk else HudColors.TextSubtle,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                label,
+                color = if (selected) HudColors.HeadingInk else HudColors.TextMuted,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            )
+        }
+        if (badgeCount > 0) {
+            NexusBadge(count = badgeCount, color = if (label == "Sessions") HudColors.Emerald else HudColors.tokens.btnMid)
+        }
     }
 }

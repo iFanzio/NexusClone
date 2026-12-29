@@ -40,6 +40,7 @@ import io.nexusclone.ui.theme.FishyPrimaryPillButton
 import io.nexusclone.ui.theme.HudCard
 import io.nexusclone.ui.theme.HudColors
 import io.nexusclone.ui.theme.HudStatusPill
+import io.nexusclone.ui.theme.NexusToggle
 
 /**
  * Automation Hub:
@@ -381,6 +382,6 @@ internal fun ToggleRow(
             Text(title, color = HudColors.HeadingInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text(subtitle, color = HudColors.TextSubtle, fontSize = 11.sp)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        NexusToggle(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

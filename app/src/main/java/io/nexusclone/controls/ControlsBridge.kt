@@ -126,13 +126,22 @@ object ControlsBridge {
         deepLink: String? = null
     ): Boolean {
         val extraUri = if (!deepLink.isNullOrBlank()) " --es deep_link '${deepLink.replace("'", "")}'" else ""
-        val cmd = "am start --display $displayId -n $hostPackage/io.nexusclone.display.DisplayGatewayActivity " +
+        val windowingArg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) " --windowingMode 1" else ""
+        val cmd = "am start --display $displayId$windowingArg -f 0x10000000 " +
+            "-n $hostPackage/io.nexusclone.display.DisplayGatewayActivity " +
             "--es target_pkg $targetPkg --ei target_user $userId --ei display_id $displayId$extraUri"
         val (code, out) = execShell(cmd)
         if (code != 0) {
-            Log.w(TAG, "launchGatewayOnDisplay failed ($code): $out")
+            // Fallback without --windowingMode on OEMs that restrict that flag
+            val fallbackCmd = "am start --display $displayId -n $hostPackage/io.nexusclone.display.DisplayGatewayActivity " +
+                "--es target_pkg $targetPkg --ei target_user $userId --ei display_id $displayId$extraUri"
+            val (fbCode, fbOut) = execShell(fallbackCmd)
+            if (fbCode != 0) {
+                Log.w(TAG, "launchGatewayOnDisplay failed ($code/$fbCode): $out / $fbOut")
+            }
+            return fbCode == 0
         }
-        return code == 0
+        return true
     }
 
     private fun sendToTouchDaemon(line: String): Boolean {

@@ -4,9 +4,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.graphics.Point
+import android.hardware.HardwareBuffer
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.KeyEvent
@@ -113,12 +115,21 @@ object LiveDisplayManager {
         val handler = Handler(thread.looper)
         val reader = createFrameReader(context.applicationContext, key, width, height, spec.fps, handler)
 
-        val flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or
+        val baseFlags = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or
             DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or
             DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
+        // On Android 12+ (API 31+), declare interactive touch + rotation flags so SurfaceFlinger
+        // keeps composing Vulkan/GLES SurfaceViews (Roblox 3D) instead of stalling after splash.
+        val modernFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            baseFlags or (1 shl 6) or (1 shl 7) // SUPPORTS_TOUCH | ROTATES_WITH_CONTENT
+        } else {
+            baseFlags
+        }
 
         val vd = runCatching {
-            dm.createVirtualDisplay("nexus_$key", width, height, spec.dpi, reader.surface, flags)
+            dm.createVirtualDisplay("nexus_$key", width, height, spec.dpi, reader.surface, modernFlags)
+        }.getOrNull() ?: runCatching {
+            dm.createVirtualDisplay("nexus_$key", width, height, spec.dpi, reader.surface, baseFlags)
         }.getOrNull()
 
         if (vd == null) {
@@ -215,6 +226,13 @@ object LiveDisplayManager {
             isError = !launched
         )
 
+        if (launched && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            scope.launch {
+                delay(1200L)
+                ControlsBridge.injectKeyEvent(displayId, KeyEvent.KEYCODE_WAKEUP)
+            }
+        }
+
         if (launched && triggerAutoJoin && deepLink.isNullOrBlank()) {
             scheduleAutoJoinIfEnabled(context.applicationContext, instance, displayId)
         }
@@ -230,7 +248,21 @@ object LiveDisplayManager {
         fps: Int,
         handler: Handler
     ): ImageReader {
-        val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+        // Use 4-buffer GPU+CPU HardwareBuffer on Android 10–16 so Vulkan/GLES 3D SurfaceViews
+        // never deadlock after the white splash screen; fallback cleanly on Android 8–9.
+        val reader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                ImageReader.newInstance(
+                    width,
+                    height,
+                    PixelFormat.RGBA_8888,
+                    4,
+                    HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_CPU_READ_OFTEN
+                )
+            }.getOrNull() ?: ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 4)
+        } else {
+            ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 4)
+        }
         var lastCaptureMs = 0L
         var lastMemSampleMs = 0L
         val minFrameIntervalMs = (1000L / fps.coerceAtLeast(1))
@@ -709,22 +741,96 @@ object LiveDisplayManager {
         }
     }
 
+    /**
+     * Smart sequential Start All queue:
+     * 1. Temporarily yields CPU (nice +19) on already-running clones so the booting clone loads fast.
+     * 2. Waits until the current clone actually finishes loading into the game (via Roblox log or
+     *    settled frames + RAM) before launching the next clone, preventing multi-instance lag spikes.
+     */
     fun startAllStaggered(context: Context, instances: List<CloneInstance>) {
         cancelBatch()
         val stopped = instances.filter { !_sessions.value.containsKey(it.instanceKey) }
         if (stopped.isEmpty()) return
+        val appCtx = context.applicationContext
         batchJob = scope.launch {
             AutoRecoveryEngine.setBatchRunning(true)
+            val cfg = NexusPrefs(appCtx).loadRecoveryConfig()
+            val hasAutoJoinTarget = cfg.autoJoinOnLaunch && cfg.sharedFallbackTarget.isNotBlank()
             try {
                 stopped.forEachIndexed { idx, inst ->
                     if (!isActive) return@launch
+                    val hostPkg = appCtx.packageName
+
+                    // Yield CPU on already-running clones while this one boots
+                    val existingRunning = _sessions.value.values.toList()
+                    existingRunning.forEach { s ->
+                        applyCpuLimitShell(hostPkg, s.userId, CpuLimitLevel.STRICT)
+                    }
+
                     _batchStatus.value = "Starting ${inst.displayLabel} (${idx + 1}/${stopped.size})..."
-                    startSession(context, inst, triggerAutoJoin = true)
+                    val launchStartedMs = System.currentTimeMillis()
+                    startSession(appCtx, inst, triggerAutoJoin = true)
+
                     if (idx < stopped.lastIndex) {
-                        delay(10_000L)
+                        val maxWaitSec = if (hasAutoJoinTarget) 45 else 24
+                        val minWaitSec = if (hasAutoJoinTarget) (cfg.autoJoinDelaySeconds + 6).coerceIn(10, 22) else 8
+                        var settled = false
+                        var elapsedSec = 0
+
+                        while (isActive && elapsedSec < maxWaitSec) {
+                            delay(2000L)
+                            elapsedSec = ((System.currentTimeMillis() - launchStartedMs) / 1000L).toInt()
+                            val curSession = _sessions.value[inst.instanceKey]
+                            if (curSession == null) break // Stopped by user
+
+                            // Stop waiting early if account is locked/banned/signed out
+                            if (curSession.instanceStatus in setOf(
+                                    InstanceStatus.LOCKED,
+                                    InstanceStatus.BANNED,
+                                    InstanceStatus.SIGNED_OUT,
+                                    InstanceStatus.UPDATE_REQUIRED
+                                )
+                            ) {
+                                break
+                            }
+
+                            _batchStatus.value = "Waiting for ${inst.displayLabel} to load (${idx + 1}/${stopped.size} · ${elapsedSec}s)..."
+
+                            if (elapsedSec >= minWaitSec) {
+                                val hasLiveFrames = curSession.lastFrame != null
+                                val logReady = if (CloneEngineManager.isRobloxPackage(inst.packageName)) {
+                                    io.nexusclone.recovery.RobloxLogInspector
+                                        .inspectCloneLog(inst.packageName, inst.userId)?.status == InstanceStatus.IN_GAME
+                                } else {
+                                    false
+                                }
+                                val ramSettled = curSession.memoryMb >= 120
+                                if ((hasAutoJoinTarget && logReady && hasLiveFrames) ||
+                                    (!hasAutoJoinTarget && hasLiveFrames && (ramSettled || elapsedSec >= 14))
+                                ) {
+                                    settled = true
+                                    break
+                                }
+                            }
+                        }
+
+                        if (settled) {
+                            _batchStatus.value = "${inst.displayLabel} loaded! Starting next (${idx + 2}/${stopped.size})..."
+                            delay(2500L)
+                        }
+                    }
+
+                    // Restore configured CPU limits on already-running clones
+                    existingRunning.forEach { s ->
+                        applyCpuLimitShell(hostPkg, s.userId, s.cpuLimit)
                     }
                 }
             } finally {
+                // Ensure all running sessions have their normal CPU limit restored
+                val hostPkg = appCtx.packageName
+                _sessions.value.values.forEach { s ->
+                    applyCpuLimitShell(hostPkg, s.userId, s.cpuLimit)
+                }
                 _batchStatus.value = null
                 AutoRecoveryEngine.setBatchRunning(false)
             }
