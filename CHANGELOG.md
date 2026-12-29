@@ -2,6 +2,13 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v2.2.1] - 2026-12-29
+
+### Android 14–16 Crash Fixes (Fixes White-Splash → Black-Screen Crash)
+- **Added `DETECT_SCREEN_CAPTURE` Permission + Safe Proxy Fallback:** Fixed the fatal `SecurityException: Permission Denial: registerScreenCaptureObserver` crash that killed Roblox immediately after its white splash screen on Android 14, 15, and 16.
+- **Fixed `<activity-alias>` `ClassNotFoundException` (`LauncherAliasMain`):** `BPackageManager` and `AppInstrumentation` now automatically resolve `<activity-alias>` targets (`targetActivity`) instead of attempting to instantiate alias names as classes.
+- **Android 15/16 `ClientTransaction` Compatibility:** Updated `HCallbackProxy` to inspect `mTransactionItems` when `mActivityCallbacks` is null on Android 15/16, and preserved `androidx.work.WorkManager` in ProGuard rules.
+
 ## [v2.2.0] - 2026-12-29
 
 ### Smart Sequential Start-All Queue

@@ -113,8 +113,11 @@ public class BPackageManager extends BlackManager<IBPackageManagerService> {
         }
         Intent intent = new Intent(intentToResolve);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        intent.setClassName(ris.get(0).activityInfo.packageName,
-                ris.get(0).activityInfo.name);
+        ActivityInfo actInfo = ris.get(0).activityInfo;
+        String targetClass = (actInfo.targetActivity != null && !actInfo.targetActivity.isEmpty())
+                ? actInfo.targetActivity
+                : actInfo.name;
+        intent.setClassName(actInfo.packageName, targetClass);
         return intent;
     }
     

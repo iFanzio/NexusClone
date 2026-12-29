@@ -8,6 +8,7 @@
 -keep class com.android.** { *; }
 -keep class org.lsposed.** { *; }
 -keep class rikka.shizuku.** { *; }
+-keep class androidx.work.WorkManager { *; }
 -keep class io.nexusclone.controls.TouchInjectorMain { *; }
 
 -keep class top.niunaijun.blackreflection.** { *; }

@@ -6,6 +6,7 @@ import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.pm.ResolveInfo;
 import android.os.Bundle;
 import android.os.PersistableBundle;
 import android.util.Log;
@@ -144,6 +145,34 @@ public final class AppInstrumentation extends BaseInstrumentationDelegate implem
         try {
             return super.newActivity(cl, className, intent);
         } catch (ClassNotFoundException e) {
+            if (intent != null) {
+                try {
+                    ResolveInfo ri = BlackBoxCore.getBPackageManager().resolveActivity(intent, 0, null, BActivityThread.getUserId());
+                    if (ri != null && ri.activityInfo != null) {
+                        String resolved = (ri.activityInfo.targetActivity != null && !ri.activityInfo.targetActivity.isEmpty())
+                                ? ri.activityInfo.targetActivity
+                                : ri.activityInfo.name;
+                        if (resolved != null && !resolved.equals(className)) {
+                            intent.setClassName(ri.activityInfo.packageName, resolved);
+                            return super.newActivity(cl, resolved, intent);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+                if (className != null && className.contains("LauncherAlias")) {
+                    String[] fallbacks = new String[]{
+                            "com.roblox.client.ActivitySplash",
+                            "com.roblox.client.ActivityNativeMain"
+                    };
+                    for (String fb : fallbacks) {
+                        try {
+                            intent.setClassName("com.roblox.client", fb);
+                            return super.newActivity(cl, fb, intent);
+                        } catch (ClassNotFoundException ignored) {
+                        }
+                    }
+                }
+            }
             return mBaseInstrumentation.newActivity(cl, className, intent);
         }
     }
