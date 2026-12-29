@@ -87,8 +87,10 @@ import io.nexusclone.vault.CookieSessionManager
 import io.nexusclone.vault.DiagnosticsExporter
 import io.nexusclone.vault.GithubUpdateChecker
 import io.nexusclone.vault.ReleaseUpdateInfo
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
 import top.niunaijun.blackboxa.app.AppManager
 import java.util.Locale
