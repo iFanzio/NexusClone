@@ -25,6 +25,6 @@ class DisplayGatewayActivity : Activity() {
         }
         window.decorView.postDelayed({
             if (!isFinishing && !isDestroyed) finish()
-        }, 600L)
+        }, 900L)
     }
 }

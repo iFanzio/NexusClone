@@ -2,6 +2,14 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v2.2.3] - 2026-12-29
+
+### Cleanup, Smart In-Game Queue, Real Phone Keyboard & VirtualDisplay Isolation
+- **Removed Logcat Spam:** Permanently disabled NewBlackbox's leftover `startLogcat()` background process that was flooding `Downloads/logs/io.nexusclone.app_logcat.txt`.
+- **True In-Game Sequential Start All & Restart All:** `Start All` and `Restart All` now check per-instance join targets and **only** inspect Roblox logs modified *after* the clone launched (never stale logs from earlier sessions), waiting until the previous clone actually finishes loading into the game before starting the next clone.
+- **Real Phone Keyboard IME Bridge:** Tapping the **Keyboard** button now pops up your phone's real keyboard automatically and streams live typing, swipe-typing, Backspace, and Enter/Send directly into the VirtualDisplay (plus 1-tap Paste).
+- **Fixed Foreground Roblox Leak:** Isolated `DisplayGatewayActivity` into its own `taskAffinity` and added `FLAG_ACTIVITY_MULTIPLE_TASK` (`0x18000000`) across gateway and BlackBox launches so Roblox stays pinned to its VirtualDisplay instead of jumping to the foreground screen.
+
 ## [v2.2.2] - 2026-12-29
 
 ### Android 14–16 Touch Injection Fix

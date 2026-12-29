@@ -17,8 +17,8 @@ data class RobloxLogState(
 object RobloxLogInspector {
     private const val TAIL_BYTES = 16_384L
 
-    fun inspectCloneLog(packageName: String, userId: Int): RobloxLogState? {
-        val logFile = findLatestRobloxLog(packageName, userId) ?: return null
+    fun inspectCloneLog(packageName: String, userId: Int, minModifiedMs: Long = 0L): RobloxLogState? {
+        val logFile = findLatestRobloxLog(packageName, userId, minModifiedMs) ?: return null
         val tail = readTail(logFile, TAIL_BYTES)
         if (tail.isBlank()) return null
 
@@ -78,9 +78,11 @@ object RobloxLogInspector {
             }
 
             if (lower.contains("connection accepted from") ||
-                lower.contains("gamejoin") ||
                 lower.contains("successfully joined") ||
-                lower.contains("rakpeer") && lower.contains("connected")
+                lower.contains("reportgamelaunch") ||
+                lower.contains("joinscripturl") ||
+                (lower.contains("rakpeer") && lower.contains("connected")) ||
+                (lower.contains("networkclient") && lower.contains("connected"))
             ) {
                 return RobloxLogState(InstanceStatus.IN_GAME, "In game")
             }
@@ -88,7 +90,7 @@ object RobloxLogInspector {
         return null
     }
 
-    private fun findLatestRobloxLog(packageName: String, userId: Int): File? {
+    private fun findLatestRobloxLog(packageName: String, userId: Int, minModifiedMs: Long = 0L): File? {
         val internal = CloneFileManager.getInternalRoot(packageName, userId)
         val extApp = CloneFileManager.getExternalAppFilesDir(packageName, userId)
         val candidateDirs = listOf(
@@ -100,7 +102,11 @@ object RobloxLogInspector {
         return candidateDirs
             .filter { it.exists() && it.isDirectory }
             .flatMap { dir -> (dir.listFiles() ?: emptyArray()).toList() }
-            .filter { it.isFile && (it.name.endsWith(".log", true) || it.name.endsWith(".txt", true)) }
+            .filter {
+                it.isFile &&
+                    (it.name.endsWith(".log", true) || it.name.endsWith(".txt", true)) &&
+                    (minModifiedMs <= 0L || it.lastModified() >= minModifiedMs)
+            }
             .maxByOrNull { it.lastModified() }
     }
 

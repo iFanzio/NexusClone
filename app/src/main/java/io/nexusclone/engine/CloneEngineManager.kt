@@ -214,6 +214,10 @@ object CloneEngineManager {
                     ?: return launchForeground(packageName, userId, deepLinkUri)
             }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (displayId > 0) {
+                // Keep each clone's task pinned to its VirtualDisplay instead of reusing Display 0
+                intent.addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+            }
             if (deepLinkUri.isNullOrBlank()) {
                 intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
             }

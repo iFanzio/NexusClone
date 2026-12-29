@@ -742,10 +742,83 @@ object LiveDisplayManager {
     }
 
     /**
+     * Waits until a newly started clone has genuinely finished loading into the game before
+     * starting the next clone in `Start All` / `Restart All`.
+     */
+    private suspend fun waitUntilCloneLoadedInGame(
+        appCtx: Context,
+        inst: CloneInstance,
+        launchStartedMs: Long,
+        index: Int,
+        total: Int,
+        verb: String
+    ) {
+        val isRoblox = CloneEngineManager.isRobloxPackage(inst.packageName)
+        val cfg = NexusPrefs(appCtx).loadRecoveryConfig()
+        val hasJoinTarget = cfg.autoJoinOnLaunch &&
+            AutoRecoveryEngine.resolveAutoJoinLink(appCtx, inst.instanceKey) != null
+
+        // Give Roblox plenty of time to boot + auto-join + finish loading 3D assets
+        val maxWaitSec = if (isRoblox) 90 else 25
+        val minWaitSec = when {
+            isRoblox && hasJoinTarget -> (cfg.autoJoinDelaySeconds + 8).coerceIn(12, 30)
+            isRoblox -> 14
+            else -> 6
+        }
+
+        var settled = false
+        var elapsedSec = 0
+
+        while (kotlinx.coroutines.currentCoroutineContext()[Job]?.isActive == true && elapsedSec < maxWaitSec) {
+            delay(2000L)
+            elapsedSec = ((System.currentTimeMillis() - launchStartedMs) / 1000L).toInt()
+            val curSession = _sessions.value[inst.instanceKey] ?: break // Stopped by user
+
+            // Stop waiting early if account is locked/banned/signed out/outdated
+            if (curSession.instanceStatus in setOf(
+                    InstanceStatus.LOCKED,
+                    InstanceStatus.BANNED,
+                    InstanceStatus.SIGNED_OUT,
+                    InstanceStatus.UPDATE_REQUIRED
+                )
+            ) {
+                break
+            }
+
+            _batchStatus.value = "Waiting for ${inst.displayLabel} to load in-game (${index + 1}/$total · ${elapsedSec}s)..."
+
+            if (elapsedSec >= minWaitSec) {
+                val hasLiveFrames = curSession.lastFrame != null
+                if (isRoblox) {
+                    // ONLY trust logs modified AFTER this launch (never stale logs from earlier runs)
+                    val freshLogState = io.nexusclone.recovery.RobloxLogInspector
+                        .inspectCloneLog(inst.packageName, inst.userId, minModifiedMs = launchStartedMs)
+                    val logSaysInGame = freshLogState?.status == InstanceStatus.IN_GAME
+                    // Fallback if a modded executor doesn't write standard Roblox logs:
+                    // In-game Roblox uses ~280-700+ MB vs ~100-170 MB on splash/home
+                    val heavyRamLoaded = freshLogState == null && curSession.memoryMb >= 280 && elapsedSec >= 26
+                    if (hasLiveFrames && (logSaysInGame || heavyRamLoaded)) {
+                        settled = true
+                        break
+                    }
+                } else if (hasLiveFrames && elapsedSec >= 10) {
+                    settled = true
+                    break
+                }
+            }
+        }
+
+        if (settled) {
+            _batchStatus.value = "${inst.displayLabel} loaded in-game! $verb next (${index + 2}/$total)..."
+            delay(3500L) // Brief scene settle buffer before spawning next clone
+        }
+    }
+
+    /**
      * Smart sequential Start All queue:
      * 1. Temporarily yields CPU (nice +19) on already-running clones so the booting clone loads fast.
-     * 2. Waits until the current clone actually finishes loading into the game (via Roblox log or
-     *    settled frames + RAM) before launching the next clone, preventing multi-instance lag spikes.
+     * 2. Waits until the current clone actually finishes loading into the game (via fresh Roblox log
+     *    modified after launch, or heavy in-game RAM + live frames) before launching the next clone.
      */
     fun startAllStaggered(context: Context, instances: List<CloneInstance>) {
         cancelBatch()
@@ -754,8 +827,6 @@ object LiveDisplayManager {
         val appCtx = context.applicationContext
         batchJob = scope.launch {
             AutoRecoveryEngine.setBatchRunning(true)
-            val cfg = NexusPrefs(appCtx).loadRecoveryConfig()
-            val hasAutoJoinTarget = cfg.autoJoinOnLaunch && cfg.sharedFallbackTarget.isNotBlank()
             try {
                 stopped.forEachIndexed { idx, inst ->
                     if (!isActive) return@launch
@@ -772,52 +843,14 @@ object LiveDisplayManager {
                     startSession(appCtx, inst, triggerAutoJoin = true)
 
                     if (idx < stopped.lastIndex) {
-                        val maxWaitSec = if (hasAutoJoinTarget) 45 else 24
-                        val minWaitSec = if (hasAutoJoinTarget) (cfg.autoJoinDelaySeconds + 6).coerceIn(10, 22) else 8
-                        var settled = false
-                        var elapsedSec = 0
-
-                        while (isActive && elapsedSec < maxWaitSec) {
-                            delay(2000L)
-                            elapsedSec = ((System.currentTimeMillis() - launchStartedMs) / 1000L).toInt()
-                            val curSession = _sessions.value[inst.instanceKey]
-                            if (curSession == null) break // Stopped by user
-
-                            // Stop waiting early if account is locked/banned/signed out
-                            if (curSession.instanceStatus in setOf(
-                                    InstanceStatus.LOCKED,
-                                    InstanceStatus.BANNED,
-                                    InstanceStatus.SIGNED_OUT,
-                                    InstanceStatus.UPDATE_REQUIRED
-                                )
-                            ) {
-                                break
-                            }
-
-                            _batchStatus.value = "Waiting for ${inst.displayLabel} to load (${idx + 1}/${stopped.size} · ${elapsedSec}s)..."
-
-                            if (elapsedSec >= minWaitSec) {
-                                val hasLiveFrames = curSession.lastFrame != null
-                                val logReady = if (CloneEngineManager.isRobloxPackage(inst.packageName)) {
-                                    io.nexusclone.recovery.RobloxLogInspector
-                                        .inspectCloneLog(inst.packageName, inst.userId)?.status == InstanceStatus.IN_GAME
-                                } else {
-                                    false
-                                }
-                                val ramSettled = curSession.memoryMb >= 120
-                                if ((hasAutoJoinTarget && logReady && hasLiveFrames) ||
-                                    (!hasAutoJoinTarget && hasLiveFrames && (ramSettled || elapsedSec >= 14))
-                                ) {
-                                    settled = true
-                                    break
-                                }
-                            }
-                        }
-
-                        if (settled) {
-                            _batchStatus.value = "${inst.displayLabel} loaded! Starting next (${idx + 2}/${stopped.size})..."
-                            delay(2500L)
-                        }
+                        waitUntilCloneLoadedInGame(
+                            appCtx = appCtx,
+                            inst = inst,
+                            launchStartedMs = launchStartedMs,
+                            index = idx,
+                            total = stopped.size,
+                            verb = "Starting"
+                        )
                     }
 
                     // Restore configured CPU limits on already-running clones
@@ -842,6 +875,7 @@ object LiveDisplayManager {
         val runningInstances = instances.filter { it.instanceKey in runningSnapshot.keys }
         if (runningInstances.isEmpty()) return
         cancelBatch()
+        val appCtx = context.applicationContext
         batchJob = scope.launch {
             AutoRecoveryEngine.setBatchRunning(true)
             try {
@@ -849,17 +883,25 @@ object LiveDisplayManager {
                     if (!isActive) return@launch
                     val prev = runningSnapshot[inst.instanceKey]
                     _batchStatus.value = "Restarting ${inst.displayLabel} (${idx + 1}/${runningInstances.size})..."
-                    stopSession(context, inst.instanceKey)
+                    stopSession(appCtx, inst.instanceKey)
                     delay(1800L)
+                    val launchStartedMs = System.currentTimeMillis()
                     startSession(
-                        context = context,
+                        context = appCtx,
                         instance = inst,
-                        preset = prev?.preset ?: NexusPrefs(context).defaultDisplayPreset,
+                        preset = prev?.preset ?: NexusPrefs(appCtx).defaultDisplayPreset,
                         landscape = prev?.isLandscape ?: false,
                         triggerAutoJoin = true
                     )
                     if (idx < runningInstances.lastIndex) {
-                        delay(8_000L)
+                        waitUntilCloneLoadedInGame(
+                            appCtx = appCtx,
+                            inst = inst,
+                            launchStartedMs = launchStartedMs,
+                            index = idx,
+                            total = runningInstances.size,
+                            verb = "Restarting"
+                        )
                     }
                 }
             } finally {

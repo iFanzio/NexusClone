@@ -55,6 +55,7 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:resizeableActivity="true"
+            android:taskAffinity="io.nexusclone.display.gateway"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!-- Live Virtual Display Foreground Service -->

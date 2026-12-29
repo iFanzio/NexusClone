@@ -30,6 +30,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -67,6 +69,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -76,7 +80,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -657,37 +663,14 @@ private fun DetailedSessionView(
                     }
 
                     if (showInlineKeyboard) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = keyboardText,
-                                onValueChange = { keyboardText = it },
-                                placeholder = { Text("Type text to send...", fontSize = 12.sp) },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(onClick = {
+                        PhoneKeyboardBar(
+                            instanceKey = focused.instanceKey,
+                            onPaste = {
                                 val clip = clipboard.getText()?.text.orEmpty()
                                 if (clip.isNotEmpty()) LiveDisplayManager.sendText(focused.instanceKey, clip)
-                            }) {
-                                Icon(Icons.Default.ContentPaste, "Paste", tint = HudColors.Violet)
-                            }
-                            IconButton(onClick = {
-                                if (keyboardText.isNotEmpty()) {
-                                    LiveDisplayManager.sendText(focused.instanceKey, keyboardText)
-                                    LiveDisplayManager.sendEnter(focused.instanceKey)
-                                    keyboardText = ""
-                                } else {
-                                    LiveDisplayManager.sendEnter(focused.instanceKey)
-                                }
-                            }) {
-                                Icon(Icons.Default.Send, "Send", tint = HudColors.Cyan)
-                            }
-                        }
+                            },
+                            onDismiss = { showInlineKeyboard = false }
+                        )
                     }
                 }
             }
@@ -1178,40 +1161,116 @@ private fun FullScreenLiveViewer(
         }
 
         if (showKeyboard) {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(HudColors.NavBg)
-                    .padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(8.dp)
             ) {
-                OutlinedTextField(
-                    value = keyboardText,
-                    onValueChange = { keyboardText = it },
-                    placeholder = { Text("Type text to send to game...") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
+                PhoneKeyboardBar(
+                    instanceKey = session.instanceKey,
+                    onPaste = {
+                        val clip = clipboard.getText()?.text.orEmpty()
+                        if (clip.isNotEmpty()) LiveDisplayManager.sendText(session.instanceKey, clip)
+                    },
+                    onDismiss = { showKeyboard = false }
                 )
-                IconButton(onClick = {
-                    val clip = clipboard.getText()?.text.orEmpty()
-                    if (clip.isNotEmpty()) LiveDisplayManager.sendText(session.instanceKey, clip)
-                }) {
-                    Icon(Icons.Default.ContentPaste, "Paste", tint = HudColors.Violet)
-                }
-                IconButton(onClick = {
-                    if (keyboardText.isNotEmpty()) {
-                        LiveDisplayManager.sendText(session.instanceKey, keyboardText)
-                        LiveDisplayManager.sendEnter(session.instanceKey)
-                        keyboardText = ""
-                    } else {
-                        LiveDisplayManager.sendEnter(session.instanceKey)
-                    }
-                }) {
-                    Icon(Icons.Default.Send, "Send", tint = HudColors.Cyan)
-                }
             }
+        }
+    }
+}
+
+/**
+ * Real Phone Keyboard IME bridge:
+ * Automatically focuses and pops up the user's native Android keyboard (Gboard/SwiftKey/etc.).
+ * Every character typed, swipe-typed word, Backspace press, and Enter/Send key streams directly
+ * into the active VirtualDisplay in real time.
+ */
+@Composable
+private fun PhoneKeyboardBar(
+    instanceKey: String,
+    onPaste: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sentinel = "\u200B"
+    var imeBuffer by remember(instanceKey) { mutableStateOf(sentinel) }
+    var lastTypedPreview by remember(instanceKey) { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(instanceKey) {
+        focusRequester.requestFocus()
+        keyboardController?.show()
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        OutlinedTextField(
+            value = imeBuffer,
+            onValueChange = { incoming ->
+                when {
+                    incoming.isEmpty() -> {
+                        // User pressed Backspace on phone keyboard
+                        LiveDisplayManager.sendBackspace(instanceKey)
+                        lastTypedPreview = lastTypedPreview.dropLast(1)
+                        imeBuffer = sentinel
+                    }
+                    incoming.length > sentinel.length -> {
+                        val added = incoming.removePrefix(sentinel)
+                        if (added.isNotEmpty()) {
+                            LiveDisplayManager.sendText(instanceKey, added)
+                            lastTypedPreview = (lastTypedPreview + added).takeLast(32)
+                        }
+                        imeBuffer = sentinel
+                    }
+                    else -> {
+                        imeBuffer = sentinel
+                    }
+                }
+            },
+            placeholder = {
+                Text(
+                    if (lastTypedPreview.isBlank()) "Phone keyboard active — type directly..."
+                    else lastTypedPreview,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(10.dp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(
+                onSend = {
+                    LiveDisplayManager.sendEnter(instanceKey)
+                    lastTypedPreview = ""
+                },
+                onDone = {
+                    LiveDisplayManager.sendEnter(instanceKey)
+                    lastTypedPreview = ""
+                }
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .focusRequester(focusRequester)
+        )
+        IconButton(onClick = onPaste) {
+            Icon(Icons.Default.ContentPaste, "Paste", tint = HudColors.Violet)
+        }
+        IconButton(onClick = {
+            LiveDisplayManager.sendEnter(instanceKey)
+            lastTypedPreview = ""
+        }) {
+            Icon(Icons.Default.Send, "Enter", tint = HudColors.Cyan)
+        }
+        IconButton(onClick = {
+            keyboardController?.hide()
+            onDismiss()
+        }) {
+            Icon(Icons.Default.Close, "Close keyboard", tint = HudColors.TextMuted)
         }
     }
 }

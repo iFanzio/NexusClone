@@ -128,13 +128,14 @@ object ControlsBridge {
     ): Boolean {
         val extraUri = if (!deepLink.isNullOrBlank()) " --es deep_link '${deepLink.replace("'", "")}'" else ""
         val windowingArg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) " --windowingMode 1" else ""
-        val cmd = "am start --display $displayId$windowingArg -f 0x10000000 " +
+        // 0x18000000 = FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_MULTIPLE_TASK so Android never merges into Display 0
+        val cmd = "am start --display $displayId$windowingArg -f 0x18000000 " +
             "-n $hostPackage/io.nexusclone.display.DisplayGatewayActivity " +
             "--es target_pkg $targetPkg --ei target_user $userId --ei display_id $displayId$extraUri"
         val (code, out) = execShell(cmd)
         if (code != 0) {
             // Fallback without --windowingMode on OEMs that restrict that flag
-            val fallbackCmd = "am start --display $displayId -n $hostPackage/io.nexusclone.display.DisplayGatewayActivity " +
+            val fallbackCmd = "am start --display $displayId -f 0x18000000 -n $hostPackage/io.nexusclone.display.DisplayGatewayActivity " +
                 "--es target_pkg $targetPkg --ei target_user $userId --ei display_id $displayId$extraUri"
             val (fbCode, fbOut) = execShell(fallbackCmd)
             if (fbCode != 0) {
@@ -246,14 +247,16 @@ object ControlsBridge {
     }
 
     suspend fun injectText(displayId: Int, text: String) {
-        val escaped = text
-            .replace("\\", "\\\\")
-            .replace("\"", "\\\"")
+        if (text.isEmpty()) return
+        // Single-quote safely for sh while converting spaces to %s for Android's `input text`
+        val safeArg = text
+            .replace("\r", "")
+            .replace("\n", "")
             .replace(" ", "%s")
-            .replace("'", "\\'")
-        val (code, _) = execShell("input -d $displayId text \"$escaped\"")
+            .replace("'", "'\\''")
+        val (code, _) = execShell("input -d $displayId text '$safeArg'")
         if (code != 0) {
-            execShell("input text \"$escaped\"")
+            execShell("input text '$safeArg'")
         }
     }
 
