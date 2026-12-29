@@ -2,6 +2,12 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v2.2.2] - 2026-12-29
+
+### Android 14–16 Touch Injection Fix
+- **Fixed Touch Not Responding on Android 14, 15, and 16:** Updated `TouchInjectorMain` to use `android.hardware.input.InputManagerGlobal.getInstance()` on Android 14–16+ (with automatic fallback to `InputManager.getInstance()` on Android 8–13) and proper `TOOL_TYPE_FINGER` `PointerProperties`/`PointerCoords`.
+- **Verified Daemon Handshake + Automatic Shell Fallback:** `ControlsBridge` now verifies `TouchInjectorMain` reports `READY` on startup and cleanly falls back to `input -d <displayId>` if `app_process` is ever unavailable.
+
 ## [v2.2.1] - 2026-12-29
 
 ### Android 14–16 Crash Fixes (Fixes White-Splash → Black-Screen Crash)

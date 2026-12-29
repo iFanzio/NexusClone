@@ -161,6 +161,29 @@ object ControlsBridge {
                         else -> null
                     }
                     if (startedProc == null) return false
+
+                    // Verify daemon actually initialized (prints "READY") before trusting it;
+                    // if app_process fails on a ROM, return false so we fall back to `input -d`.
+                    var ready = false
+                    val readerThread = Thread {
+                        runCatching {
+                            val br = BufferedReader(InputStreamReader(startedProc.inputStream))
+                            val first = br.readLine()
+                            if (first != null && first.contains("READY")) {
+                                ready = true
+                            }
+                        }
+                    }
+                    readerThread.start()
+                    readerThread.join(1800L)
+                    if (!ready) {
+                        Log.w(TAG, "TouchDaemon did not report READY — falling back to shell input")
+                        runCatching { startedProc.destroy() }
+                        injectorProcess = null
+                        injectorWriter = null
+                        return false
+                    }
+
                     injectorProcess = startedProc
                     writer = BufferedWriter(OutputStreamWriter(startedProc.outputStream))
                     injectorWriter = writer

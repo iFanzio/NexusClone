@@ -16,7 +16,7 @@ import java.lang.reflect.Method;
 /**
  * Privileged persistent input daemon launched via `app_process` under Root (su) or Shizuku.
  * Directly injects MotionEvent / KeyEvent with InputEvent.setDisplayId(displayId) into
- * InputManager.getInstance().injectInputEvent(), working reliably on Android 10-16 VirtualDisplays.
+ * InputManagerGlobal (Android 14-16+) or InputManager (Android 8-13).
  *
  * Protocol (one command per line on stdin):
  *   tap <displayId> <x> <y>
@@ -25,20 +25,13 @@ import java.lang.reflect.Method;
  */
 @SuppressLint({"BlockedPrivateApi", "PrivateApi", "DiscouragedPrivateApi"})
 public final class TouchInjectorMain {
-    private static InputManager sInputManager;
+    private static Object sInputManager;
     private static Method sInjectMethod;
     private static Method sSetDisplayIdMethod;
 
     public static void main(String[] args) {
         try {
-            Method getInstance = InputManager.class.getDeclaredMethod("getInstance");
-            getInstance.setAccessible(true);
-            sInputManager = (InputManager) getInstance.invoke(null);
-
-            sInjectMethod = InputManager.class.getDeclaredMethod(
-                "injectInputEvent", InputEvent.class, int.class
-            );
-            sInjectMethod.setAccessible(true);
+            initInputManager();
 
             try {
                 sSetDisplayIdMethod = InputEvent.class.getDeclaredMethod("setDisplayId", int.class);
@@ -86,6 +79,34 @@ public final class TouchInjectorMain {
         }
     }
 
+    private static void initInputManager() throws Exception {
+        // Android 14+ (API 34-36+) moved getInstance()/injectInputEvent() to InputManagerGlobal
+        try {
+            Class<?> globalCls = Class.forName("android.hardware.input.InputManagerGlobal");
+            Method getInstance = globalCls.getDeclaredMethod("getInstance");
+            getInstance.setAccessible(true);
+            Object instance = getInstance.invoke(null);
+            if (instance != null) {
+                Method inject = globalCls.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
+                inject.setAccessible(true);
+                sInputManager = instance;
+                sInjectMethod = inject;
+                return;
+            }
+        } catch (Throwable ignored) {
+            // Fall through to Android 8-13 InputManager.getInstance()
+        }
+
+        Method getInstance = InputManager.class.getDeclaredMethod("getInstance");
+        getInstance.setAccessible(true);
+        sInputManager = getInstance.invoke(null);
+
+        sInjectMethod = InputManager.class.getDeclaredMethod(
+            "injectInputEvent", InputEvent.class, int.class
+        );
+        sInjectMethod.setAccessible(true);
+    }
+
     private static void applyDisplayId(InputEvent event, int displayId) {
         if (sSetDisplayIdMethod != null && displayId >= 0) {
             try {
@@ -99,10 +120,40 @@ public final class TouchInjectorMain {
         sInjectMethod.invoke(sInputManager, event, 0);
     }
 
+    private static MotionEvent buildTouchEvent(long downTime, long eventTime, int action, float x, float y, float pressure) {
+        MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[1];
+        props[0] = new MotionEvent.PointerProperties();
+        props[0].id = 0;
+        props[0].toolType = MotionEvent.TOOL_TYPE_FINGER;
+
+        MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[1];
+        coords[0] = new MotionEvent.PointerCoords();
+        coords[0].x = x;
+        coords[0].y = y;
+        coords[0].pressure = pressure;
+        coords[0].size = 1.0f;
+
+        return MotionEvent.obtain(
+            downTime,
+            eventTime,
+            action,
+            1,
+            props,
+            coords,
+            0,
+            0,
+            1.0f,
+            1.0f,
+            0,
+            0,
+            InputDevice.SOURCE_TOUCHSCREEN,
+            0
+        );
+    }
+
     private static void injectTap(int displayId, float x, float y) throws Exception {
         long now = SystemClock.uptimeMillis();
-        MotionEvent down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0);
-        down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        MotionEvent down = buildTouchEvent(now, now, MotionEvent.ACTION_DOWN, x, y, 1.0f);
         applyDisplayId(down, displayId);
         inject(down);
         down.recycle();
@@ -110,8 +161,7 @@ public final class TouchInjectorMain {
         SystemClock.sleep(35);
 
         long upTime = SystemClock.uptimeMillis();
-        MotionEvent up = MotionEvent.obtain(now, upTime, MotionEvent.ACTION_UP, x, y, 0);
-        up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        MotionEvent up = buildTouchEvent(now, upTime, MotionEvent.ACTION_UP, x, y, 0.0f);
         applyDisplayId(up, displayId);
         inject(up);
         up.recycle();
@@ -119,8 +169,7 @@ public final class TouchInjectorMain {
 
     private static void injectSwipe(int displayId, float x1, float y1, float x2, float y2, long durationMs) throws Exception {
         long downTime = SystemClock.uptimeMillis();
-        MotionEvent down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x1, y1, 0);
-        down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        MotionEvent down = buildTouchEvent(downTime, downTime, MotionEvent.ACTION_DOWN, x1, y1, 1.0f);
         applyDisplayId(down, displayId);
         inject(down);
         down.recycle();
@@ -133,16 +182,14 @@ public final class TouchInjectorMain {
             float cy = y1 + (y2 - y1) * alpha;
             SystemClock.sleep(stepSleep);
             long now = SystemClock.uptimeMillis();
-            MotionEvent move = MotionEvent.obtain(downTime, now, MotionEvent.ACTION_MOVE, cx, cy, 0);
-            move.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            MotionEvent move = buildTouchEvent(downTime, now, MotionEvent.ACTION_MOVE, cx, cy, 1.0f);
             applyDisplayId(move, displayId);
             inject(move);
             move.recycle();
         }
 
         long upTime = SystemClock.uptimeMillis();
-        MotionEvent up = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, x2, y2, 0);
-        up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        MotionEvent up = buildTouchEvent(downTime, upTime, MotionEvent.ACTION_UP, x2, y2, 0.0f);
         applyDisplayId(up, displayId);
         inject(up);
         up.recycle();
