@@ -54,6 +54,7 @@ object LiveDisplayManager {
     private val holders = ConcurrentHashMap<String, ActiveHolder>()
     private val autoClickJobs = ConcurrentHashMap<String, Job>()
     private val autoJoinJobs = ConcurrentHashMap<String, Job>()
+    private val manualRotationUntilMs = ConcurrentHashMap<String, Long>()
     private val _sessions = MutableStateFlow<Map<String, LiveSessionState>>(emptyMap())
     val sessions: StateFlow<Map<String, LiveSessionState>> = _sessions.asStateFlow()
 
@@ -265,6 +266,7 @@ object LiveDisplayManager {
         }
         var lastCaptureMs = 0L
         var lastMemSampleMs = 0L
+        var lastOrientCheckMs = 0L
         val minFrameIntervalMs = (1000L / fps.coerceAtLeast(1))
 
         reader.setOnImageAvailableListener({ r ->
@@ -295,8 +297,10 @@ object LiveDisplayManager {
                 val prev = _sessions.value[key]
                 val changedMs = if (prev != null && prev.lastFrameHash == hash) prev.lastFrameChangeMs else now
                 if (prev != null) {
+                    var sampledNow = false
                     val memMb = if (now - lastMemSampleMs >= 4000L) {
                         lastMemSampleMs = now
+                        sampledNow = true
                         SystemTelemetry.sampleCloneRamMb(appContext, prev.userId)
                     } else {
                         prev.memoryMb
@@ -315,6 +319,33 @@ object LiveDisplayManager {
                             statusText = if (memMb > 0) "Live · $memMb MB" else "Live"
                         )
                     )
+
+                    // Auto-landscape detection when joining a game (throttled to every 1.5s)
+                    if (!prev.isLandscape && now - lastOrientCheckMs >= 1500L && now >= (manualRotationUntilMs[key] ?: 0L)) {
+                        lastOrientCheckMs = now
+                        val disp = holders[key]?.virtualDisplay?.display
+                        var wantsLandscape = false
+                        if (disp != null) {
+                            val rot = runCatching { disp.rotation }.getOrDefault(Surface.ROTATION_0)
+                            val pt = Point()
+                            runCatching { disp.getRealSize(pt) }
+                            if (rot == Surface.ROTATION_90 || rot == Surface.ROTATION_270 || pt.x > pt.y) {
+                                wantsLandscape = true
+                            }
+                        }
+                        if (!wantsLandscape && sampledNow && CloneEngineManager.isRobloxPackage(prev.packageName) &&
+                            now - prev.startedAtMs >= 8000L
+                        ) {
+                            val logState = io.nexusclone.recovery.RobloxLogInspector
+                                .inspectCloneLog(prev.packageName, prev.userId, minModifiedMs = prev.startedAtMs)
+                            if (logState?.status == InstanceStatus.IN_GAME) {
+                                wantsLandscape = true
+                            }
+                        }
+                        if (wantsLandscape) {
+                            scope.launch { setLandscape(appContext, key, landscape = true, manual = false) }
+                        }
+                    }
                 }
             } catch (_: Throwable) {
             } finally {
@@ -432,11 +463,19 @@ object LiveDisplayManager {
 
     fun toggleRotation(context: Context, instanceKey: String) {
         val cur = _sessions.value[instanceKey] ?: return
-        val rotated = !cur.isLandscape
+        setLandscape(context, instanceKey, landscape = !cur.isLandscape, manual = true)
+    }
+
+    fun setLandscape(context: Context, instanceKey: String, landscape: Boolean, manual: Boolean = false) {
+        val cur = _sessions.value[instanceKey] ?: return
+        if (manual) {
+            manualRotationUntilMs[instanceKey] = System.currentTimeMillis() + 20_000L
+        }
+        if (cur.isLandscape == landscape) return
         val holder = holders[instanceKey]
         if (holder != null) {
-            val newW = if (rotated) cur.spec.height else cur.spec.width
-            val newH = if (rotated) cur.spec.width else cur.spec.height
+            val newW = if (landscape) cur.spec.height else cur.spec.width
+            val newH = if (landscape) cur.spec.width else cur.spec.height
             runCatching {
                 val oldReader = holder.imageReader
                 val newReader = createFrameReader(context.applicationContext, instanceKey, newW, newH, cur.spec.fps, holder.handler)
@@ -446,7 +485,7 @@ object LiveDisplayManager {
                 oldReader.close()
             }
         }
-        updateSession(cur.copy(isLandscape = rotated))
+        updateSession(cur.copy(isLandscape = landscape))
     }
 
     private fun getLogicalDisplaySize(instanceKey: String, cur: LiveSessionState): Pair<Float, Float> {

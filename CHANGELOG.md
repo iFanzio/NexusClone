@@ -2,6 +2,13 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v2.2.4] - 2026-12-29
+
+### Auto-Landscape, Independent Custom FPS & Auto-Clean Logcat
+- **Auto-Landscape When Joining a Game:** `LiveDisplayManager` now monitors both VirtualDisplay rotation and Roblox's live in-game state and automatically resizes the VirtualDisplay to full native landscape when joining a game (while respecting manual Rotate taps).
+- **Separate Display Preset (Resolution Only) & Custom FPS (1–60 FPS):** Decoupled FPS from Display Resolution presets so you can pick any resolution preset (`270×480` to `720×1280` or Custom) and set any custom FPS (`1–60 FPS` + quick chips `3/5/10/15/20/30/60`) independently.
+- **Auto-Delete Old Logcats:** Added **Save Logcat (Replaces Old)** in **Settings → Logs & Info** (and updated `BlackBoxCore` logcat helper) to automatically delete previous `io.nexusclone.app_logcat*.txt` files before writing a fresh one so log files never pile up.
+
 ## [v2.2.3] - 2026-12-29
 
 ### Cleanup, Smart In-Game Queue, Real Phone Keyboard & VirtualDisplay Isolation

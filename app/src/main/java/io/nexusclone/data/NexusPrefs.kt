@@ -14,26 +14,30 @@ class NexusPrefs(context: Context) {
             ?: DisplayPreset.BALANCED
         set(value) = prefs.edit().putString("display_preset", value.name).apply()
 
+    var liveDisplayFps: Int
+        get() = prefs.getInt("live_display_fps", 10).coerceIn(1, 60)
+        set(value) = prefs.edit().putInt("live_display_fps", value.coerceIn(1, 60)).apply()
+
     var customDisplayConfig: CustomDisplayConfig
         get() = CustomDisplayConfig(
             width = prefs.getInt("custom_disp_w", 480).coerceIn(240, 1440),
             height = prefs.getInt("custom_disp_h", 854).coerceIn(320, 2560),
             dpi = prefs.getInt("custom_disp_dpi", 180).coerceIn(100, 480),
-            fps = prefs.getInt("custom_disp_fps", 10).coerceIn(1, 30)
+            fps = liveDisplayFps
         )
         set(v) = prefs.edit()
             .putInt("custom_disp_w", v.width.coerceIn(240, 1440))
             .putInt("custom_disp_h", v.height.coerceIn(320, 2560))
             .putInt("custom_disp_dpi", v.dpi.coerceIn(100, 480))
-            .putInt("custom_disp_fps", v.fps.coerceIn(1, 30))
             .apply()
 
     fun resolveDisplaySpec(preset: DisplayPreset = defaultDisplayPreset): ResolvedDisplaySpec {
+        val fps = liveDisplayFps
         return if (preset == DisplayPreset.CUSTOM) {
             val c = customDisplayConfig
-            ResolvedDisplaySpec(c.width, c.height, c.dpi, c.fps)
+            ResolvedDisplaySpec(c.width, c.height, c.dpi, fps)
         } else {
-            ResolvedDisplaySpec(preset.width, preset.height, preset.dpi, preset.fps)
+            ResolvedDisplaySpec(preset.width, preset.height, preset.dpi, fps)
         }
     }
 

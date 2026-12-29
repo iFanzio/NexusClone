@@ -65,12 +65,12 @@ enum class DisplayPreset(
     val dpi: Int,
     val fps: Int
 ) {
-    ULTRA_LOW("Ultra Low 270p · 3 FPS", 270, 480, 120, 3),
-    ECO("Eco 360p · 5 FPS", 360, 640, 140, 5),
-    BALANCED("Balanced 480p · 10 FPS", 480, 854, 180, 10),
-    SMOOTH("Smooth 540p · 15 FPS", 540, 960, 200, 15),
-    CRISP("Crisp 720p · 20 FPS", 720, 1280, 240, 20),
-    CUSTOM("Custom", 480, 854, 180, 10)
+    ULTRA_LOW("Ultra Low · 270×480", 270, 480, 120, 10),
+    ECO("Eco · 360×640", 360, 640, 140, 10),
+    BALANCED("Balanced · 480×854", 480, 854, 180, 10),
+    SMOOTH("Smooth · 540×960", 540, 960, 200, 10),
+    CRISP("Crisp · 720×1280", 720, 1280, 240, 10),
+    CUSTOM("Custom Resolution", 480, 854, 180, 10)
 }
 
 data class CustomDisplayConfig(

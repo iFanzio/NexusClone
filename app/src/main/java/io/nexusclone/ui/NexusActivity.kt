@@ -150,6 +150,7 @@ class NexusActivity : ComponentActivity() {
                 var telemetry by remember { mutableStateOf(SystemTelemetry.sample(this)) }
 
                 var displayPreset by remember { mutableStateOf(prefs.defaultDisplayPreset) }
+                var liveDisplayFps by remember { mutableStateOf(prefs.liveDisplayFps) }
                 var customDisplayConfig by remember { mutableStateOf(prefs.customDisplayConfig) }
                 var liveViewDetailed by remember { mutableStateOf(prefs.liveViewDetailed) }
                 var foregroundFallback by remember { mutableStateOf(prefs.preferForegroundFallback) }
@@ -402,6 +403,7 @@ class NexusActivity : ComponentActivity() {
                                 themePalette = themePalette,
                                 screenOrientation = screenOrientation,
                                 displayPreset = displayPreset,
+                                liveDisplayFps = liveDisplayFps,
                                 customDisplayConfig = customDisplayConfig,
                                 foregroundFallback = foregroundFallback,
                                 hideRoot = hideRoot,
@@ -452,10 +454,16 @@ class NexusActivity : ComponentActivity() {
                                     displayPreset = it
                                     prefs.defaultDisplayPreset = it
                                 },
+                                onSaveLiveFps = { fps ->
+                                    val clamped = fps.coerceIn(1, 60)
+                                    liveDisplayFps = clamped
+                                    prefs.liveDisplayFps = clamped
+                                    toast("Live Preview FPS set to $clamped FPS")
+                                },
                                 onSaveCustomDisplay = { c ->
                                     customDisplayConfig = c
                                     prefs.customDisplayConfig = c
-                                    toast("Saved custom display ${c.width}×${c.height} @ ${c.fps} FPS")
+                                    toast("Saved custom resolution ${c.width}×${c.height} (${c.dpi} DPI)")
                                 },
                                 onToggleForegroundFallback = {
                                     foregroundFallback = it
@@ -535,6 +543,17 @@ class NexusActivity : ComponentActivity() {
                                     val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     cm.setPrimaryClip(ClipData.newPlainText("NexusClone Diagnostics", report))
                                     toast("Diagnostics copied to clipboard")
+                                },
+                                onExportLogcat = {
+                                    scope.launch(Dispatchers.IO) {
+                                        val res = DiagnosticsExporter.exportLogcatReplacingOld(this@NexusActivity)
+                                        withContext(Dispatchers.Main) {
+                                            res.fold(
+                                                onSuccess = { path -> toast("Saved logcat (replaced old): $path") },
+                                                onFailure = { toast("Logcat export failed: ${it.message}") }
+                                            )
+                                        }
+                                    }
                                 },
                                 onCheckUpdates = {
                                     scope.launch {

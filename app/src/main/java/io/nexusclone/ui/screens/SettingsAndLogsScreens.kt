@@ -85,6 +85,7 @@ fun SettingsScreen(
     themePalette: ThemePalette,
     screenOrientation: ScreenOrientationMode,
     displayPreset: DisplayPreset,
+    liveDisplayFps: Int,
     customDisplayConfig: CustomDisplayConfig,
     foregroundFallback: Boolean,
     hideRoot: Boolean,
@@ -105,6 +106,7 @@ fun SettingsScreen(
     onSelectThemePalette: (ThemePalette) -> Unit,
     onSelectOrientation: (ScreenOrientationMode) -> Unit,
     onSelectPreset: (DisplayPreset) -> Unit,
+    onSaveLiveFps: (Int) -> Unit,
     onSaveCustomDisplay: (CustomDisplayConfig) -> Unit,
     onToggleForegroundFallback: (Boolean) -> Unit,
     onToggleHideRoot: (Boolean) -> Unit,
@@ -121,6 +123,7 @@ fun SettingsScreen(
     onRequestBatteryOptimization: () -> Unit,
     onClearLogs: () -> Unit,
     onCopyDiagnostics: () -> Unit,
+    onExportLogcat: () -> Unit,
     onCheckUpdates: () -> Unit
 ) {
     // null = grouped Settings index; 0..5 = full-width drill-down sub-page
@@ -260,6 +263,7 @@ fun SettingsScreen(
                         )
                         3 -> EngineSettingsSection(
                             displayPreset = displayPreset,
+                            liveDisplayFps = liveDisplayFps,
                             customDisplayConfig = customDisplayConfig,
                             foregroundFallback = foregroundFallback,
                             hideRoot = hideRoot,
@@ -267,6 +271,7 @@ fun SettingsScreen(
                             daemonEnabled = daemonEnabled,
                             gmsEnabled = gmsEnabled,
                             onSelectPreset = onSelectPreset,
+                            onSaveLiveFps = onSaveLiveFps,
                             onSaveCustomDisplay = onSaveCustomDisplay,
                             onToggleForegroundFallback = onToggleForegroundFallback,
                             onToggleHideRoot = onToggleHideRoot,
@@ -293,6 +298,7 @@ fun SettingsScreen(
                             logs = logs,
                             onClearLogs = onClearLogs,
                             onCopyDiagnostics = onCopyDiagnostics,
+                            onExportLogcat = onExportLogcat,
                             onCheckUpdates = onCheckUpdates
                         )
                     }
@@ -688,6 +694,7 @@ private fun AppearanceSection(
 @Composable
 private fun EngineSettingsSection(
     displayPreset: DisplayPreset,
+    liveDisplayFps: Int,
     customDisplayConfig: CustomDisplayConfig,
     foregroundFallback: Boolean,
     hideRoot: Boolean,
@@ -695,6 +702,7 @@ private fun EngineSettingsSection(
     daemonEnabled: Boolean,
     gmsEnabled: Boolean,
     onSelectPreset: (DisplayPreset) -> Unit,
+    onSaveLiveFps: (Int) -> Unit,
     onSaveCustomDisplay: (CustomDisplayConfig) -> Unit,
     onToggleForegroundFallback: (Boolean) -> Unit,
     onToggleHideRoot: (Boolean) -> Unit,
@@ -707,13 +715,14 @@ private fun EngineSettingsSection(
     var wText by remember(customDisplayConfig) { mutableStateOf(customDisplayConfig.width.toString()) }
     var hText by remember(customDisplayConfig) { mutableStateOf(customDisplayConfig.height.toString()) }
     var dpiText by remember(customDisplayConfig) { mutableStateOf(customDisplayConfig.dpi.toString()) }
-    var fpsText by remember(customDisplayConfig) { mutableStateOf(customDisplayConfig.fps.toString()) }
+    var fpsText by remember(liveDisplayFps) { mutableStateOf(liveDisplayFps.toString()) }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 96.dp)) {
         item {
             HudCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Live Display Preset", color = HudColors.HeadingInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("Live Display Resolution", color = HudColors.HeadingInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("Choose resolution & DPI independently from FPS.", color = HudColors.TextMuted, fontSize = 11.sp)
                     DisplayPreset.entries.forEach { preset ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -722,7 +731,7 @@ private fun EngineSettingsSection(
                         ) {
                             Text(
                                 if (preset == DisplayPreset.CUSTOM) {
-                                    "Custom (${customDisplayConfig.width}×${customDisplayConfig.height} · ${customDisplayConfig.fps} FPS)"
+                                    "Custom (${customDisplayConfig.width}×${customDisplayConfig.height} · ${customDisplayConfig.dpi} DPI)"
                                 } else preset.label,
                                 color = HudColors.TextPrimary,
                                 fontSize = 12.sp
@@ -752,21 +761,12 @@ private fun EngineSettingsSection(
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedTextField(
                                 value = dpiText,
                                 onValueChange = { dpiText = it.filter(Char::isDigit) },
                                 label = { Text("DPI") },
                                 singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = fpsText,
-                                onValueChange = { fpsText = it.filter(Char::isDigit) },
-                                label = { Text("FPS (1-30)") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(0.8f)
                             )
                         }
                         FishyPrimaryPillButton(
@@ -777,11 +777,67 @@ private fun EngineSettingsSection(
                                         width = wText.toIntOrNull()?.coerceIn(240, 1440) ?: 480,
                                         height = hText.toIntOrNull()?.coerceIn(320, 2560) ?: 854,
                                         dpi = dpiText.toIntOrNull()?.coerceIn(100, 480) ?: 180,
-                                        fps = fpsText.toIntOrNull()?.coerceIn(1, 30) ?: 10
+                                        fps = liveDisplayFps
                                     )
                                 )
                             },
                             modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            HudCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Live Preview FPS", color = HudColors.HeadingInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        HudStatusPill("$liveDisplayFps FPS", HudColors.Cyan)
+                    }
+                    Text(
+                        "Set your own preview refresh rate (1–60 FPS). Lower FPS saves CPU when running many clones.",
+                        color = HudColors.TextMuted,
+                        fontSize = 11.sp
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(3, 5, 10, 15, 20, 30, 60).forEach { quickFps ->
+                            FilterChip(
+                                selected = liveDisplayFps == quickFps,
+                                onClick = {
+                                    fpsText = quickFps.toString()
+                                    onSaveLiveFps(quickFps)
+                                },
+                                label = { Text("$quickFps", fontSize = 10.sp) }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = fpsText,
+                            onValueChange = { fpsText = it.filter(Char::isDigit) },
+                            label = { Text("Custom FPS (1-60)") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        FishyPrimaryPillButton(
+                            "Set FPS",
+                            onClick = {
+                                val v = fpsText.toIntOrNull()?.coerceIn(1, 60) ?: liveDisplayFps
+                                fpsText = v.toString()
+                                onSaveLiveFps(v)
+                            }
                         )
                     }
                 }
@@ -903,6 +959,7 @@ private fun LogsAndSystemSection(
     logs: List<ActivityLogEntry>,
     onClearLogs: () -> Unit,
     onCopyDiagnostics: () -> Unit,
+    onExportLogcat: () -> Unit,
     onCheckUpdates: () -> Unit
 ) {
     var selectedFilter by remember { mutableStateOf<LogEventType?>(null) }
@@ -918,7 +975,7 @@ private fun LogsAndSystemSection(
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Updates & Diagnostics", color = HudColors.HeadingInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        "Check GitHub Releases for your installed APK variant or copy a redacted support diagnostics report.",
+                        "Check GitHub Releases, copy diagnostics, or save a fresh logcat (automatically deletes old logcats).",
                         color = HudColors.TextMuted,
                         fontSize = 12.sp
                     )
@@ -926,6 +983,7 @@ private fun LogsAndSystemSection(
                         FishyPrimaryPillButton("Check Updates", onClick = onCheckUpdates, modifier = Modifier.weight(1f))
                         FishyGhostPillButton("Copy Diagnostics", onClick = onCopyDiagnostics, modifier = Modifier.weight(1f))
                     }
+                    FishyGhostPillButton("Save Logcat (Replaces Old)", onClick = onExportLogcat, modifier = Modifier.fillMaxWidth())
                 }
             }
         }

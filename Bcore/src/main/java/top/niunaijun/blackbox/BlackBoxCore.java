@@ -1289,7 +1289,16 @@ public class BlackBoxCore extends ClientConfiguration {
             
             try {
                 if (useMediaStore) {
-                    
+                    // Delete any old/previous logcats before creating a new one so files never pile up
+                    try {
+                        String prefix = context.getPackageName() + "_logcat";
+                        context.getContentResolver().delete(
+                                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                                android.provider.MediaStore.Downloads.DISPLAY_NAME + " LIKE ?",
+                                new String[]{prefix + "%"}
+                        );
+                    } catch (Throwable ignored) {
+                    }
                     android.content.ContentValues values = new android.content.ContentValues();
                     values.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName);
                     values.put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain");
