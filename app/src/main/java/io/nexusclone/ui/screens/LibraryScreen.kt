@@ -467,20 +467,20 @@ private fun ExecutorFilesSubTab(
     LaunchedEffect(selectedClone, useExternal) {
         val c = selectedClone
         currentDir = if (c == null) null else {
-            if (useExternal) CloneFileManager.getExecutorQuickDir(c.packageName, c.userId, "autoexec")
+            if (useExternal) CloneFileManager.getDeltaAutoexecDir(c.userId)
             else CloneFileManager.getInternalRoot(c.packageName, c.userId)
         }
     }
 
     val rootDir = remember(selectedClone, useExternal) {
         selectedClone?.let {
-            if (useExternal) CloneFileManager.getExternalRoot(it.packageName, it.userId)
+            if (useExternal) CloneFileManager.getExternalRoot(it.userId)
             else CloneFileManager.getInternalRoot(it.packageName, it.userId)
         }
     }
 
     val entries: List<CloneFileItem> = remember(currentDir, refreshTick) {
-        currentDir?.let { CloneFileManager.listDirectory(it) } ?: emptyList()
+        currentDir?.let { CloneFileManager.listFiles(it) } ?: emptyList()
     }
 
     if (clones.isEmpty()) {
@@ -509,21 +509,21 @@ private fun ExecutorFilesSubTab(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            AxiomPillChip("Autoexec", useExternal && currentDir?.name.equals("autoexec", true), onClick = {
+            AxiomPillChip("Autoexec", useExternal && currentDir?.name.equals("Autoexecute", true), onClick = {
                 useExternal = true
-                selectedClone?.let { currentDir = CloneFileManager.getExecutorQuickDir(it.packageName, it.userId, "autoexec") }
+                selectedClone?.let { currentDir = CloneFileManager.getDeltaAutoexecDir(it.userId) }
             })
-            AxiomPillChip("Workspace", useExternal && currentDir?.name.equals("workspace", true), onClick = {
+            AxiomPillChip("Workspace", useExternal && currentDir?.name.equals("Workspace", true), onClick = {
                 useExternal = true
-                selectedClone?.let { currentDir = CloneFileManager.getExecutorQuickDir(it.packageName, it.userId, "workspace") }
+                selectedClone?.let { currentDir = CloneFileManager.getExecutorWorkspaceDir(it.userId) }
             })
-            AxiomPillChip("Configs", useExternal && currentDir?.name.equals("configs", true), onClick = {
+            AxiomPillChip("Configs", useExternal && currentDir?.name.equals("Configs", true), onClick = {
                 useExternal = true
-                selectedClone?.let { currentDir = CloneFileManager.getExecutorQuickDir(it.packageName, it.userId, "configs") }
+                selectedClone?.let { currentDir = CloneFileManager.getExecutorConfigsDir(it.userId) }
             })
             AxiomPillChip("External", useExternal && currentDir == rootDir, onClick = {
                 useExternal = true
-                selectedClone?.let { currentDir = CloneFileManager.getExternalRoot(it.packageName, it.userId) }
+                selectedClone?.let { currentDir = CloneFileManager.getExternalRoot(it.userId) }
             })
             AxiomPillChip("Internal", !useExternal, onClick = {
                 useExternal = false
@@ -566,11 +566,12 @@ private fun ExecutorFilesSubTab(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
+                                        val f = File(item.path)
                                         if (item.isDirectory) {
-                                            currentDir = item.file
+                                            currentDir = f
                                         } else {
-                                            editingFile = item.file
-                                            editingText = CloneFileManager.readTextFile(item.file).getOrDefault("")
+                                            editingFile = f
+                                            editingText = CloneFileManager.readTextFile(item.path).getOrDefault("")
                                         }
                                     }
                                     .padding(horizontal = 12.dp, vertical = 9.dp),
@@ -588,9 +589,9 @@ private fun ExecutorFilesSubTab(
                                     Text(if (item.isDirectory) "Folder" else "${item.sizeBytes} B", color = HudColors.TextSubtle, fontSize = 10.sp)
                                 }
                                 if (!item.isDirectory && rootDir != null) {
-                                    val rel = item.file.absolutePath.removePrefix(rootDir.absolutePath).trimStart(File.separatorChar)
+                                    val rel = item.path.removePrefix(rootDir.absolutePath).trimStart(File.separatorChar)
                                     IconButton(onClick = {
-                                        onSyncFileToAllClones(item.file, rel, useExternal)
+                                        onSyncFileToAllClones(File(item.path), rel, useExternal)
                                         statusBanner = "Synced ${item.name} to all clones"
                                     }, modifier = Modifier.size(30.dp)) {
                                         Icon(Icons.Default.CloudSync, "Sync All", tint = HudColors.Emerald, modifier = Modifier.size(16.dp))
@@ -625,7 +626,8 @@ private fun ExecutorFilesSubTab(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    CloneFileManager.writeTextFile(f, editingText)
+                    val parent = f.parentFile
+                    if (parent != null) CloneFileManager.writeTextFile(parent, f.name, editingText)
                     editingFile = null
                     refreshTick++
                     statusBanner = "Saved ${f.name}"
@@ -651,7 +653,7 @@ private fun ExecutorFilesSubTab(
                 TextButton(onClick = {
                     val dir = currentDir
                     if (dir != null && name.isNotBlank()) {
-                        CloneFileManager.writeTextFile(File(dir, name.trim()), body)
+                        CloneFileManager.writeTextFile(dir, name.trim(), body)
                         refreshTick++
                     }
                     showNewFileDialog = false
@@ -717,12 +719,13 @@ private fun BackupsSubTab(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(b.name, color = HudColors.HeadingInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${b.sizeMb} MB · ${fmt.format(Date(b.createdAtMs))}", color = HudColors.TextMuted, fontSize = 11.sp)
+                                    val mb = String.format(Locale.US, "%.1f", b.sizeBytes / (1024.0 * 1024.0))
+                                    Text(b.fileName, color = HudColors.HeadingInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("$mb MB · ${fmt.format(Date(b.createdAtMs))}", color = HudColors.TextMuted, fontSize = 11.sp)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    FishyGhostPillButton("Restore", onClick = { onRestoreBackup(b.path) })
-                                    IconButton(onClick = { onDeleteBackup(b.path) }, modifier = Modifier.size(30.dp)) {
+                                    FishyGhostPillButton("Restore", onClick = { onRestoreBackup(b.filePath) })
+                                    IconButton(onClick = { onDeleteBackup(b.filePath) }, modifier = Modifier.size(30.dp)) {
                                         Icon(Icons.Default.Delete, "Delete", tint = HudColors.Crimson, modifier = Modifier.size(16.dp))
                                     }
                                 }
