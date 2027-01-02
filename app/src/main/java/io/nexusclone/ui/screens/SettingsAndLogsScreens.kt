@@ -64,6 +64,7 @@ import io.nexusclone.data.RecoveryConfig
 import io.nexusclone.data.ScreenOrientationMode
 import io.nexusclone.data.ThemeMode
 import io.nexusclone.data.ThemePalette
+import io.nexusclone.ui.theme.AxiomPillChip
 import io.nexusclone.ui.theme.FishyBackground
 import io.nexusclone.ui.theme.FishyGhostPillButton
 import io.nexusclone.ui.theme.FishyPrimaryPillButton
@@ -134,189 +135,119 @@ fun SettingsScreen(
     onExportLogcat: () -> Unit,
     onCheckUpdates: () -> Unit
 ) {
-    // null = grouped Settings index; 0..5 = full-width drill-down sub-page
+    // Axiom-style direct horizontal tab bar (no clunky drill-down sub-pages!)
     var activePage by remember(initialSection) {
-        mutableStateOf(if (initialSection >= 0) initialSection else null)
+        mutableStateOf(if (initialSection in 0..5) initialSection else 2)
     }
 
-    val pageTitle = when (activePage) {
-        0 -> "Auto-Rejoin"
-        1 -> "Webhooks"
-        2 -> "Appearance"
-        3 -> "Engine & Display"
-        4 -> "Controls Bridge"
-        5 -> "Logs & Updates"
-        else -> "Settings"
+    val settingsTabs = remember {
+        listOf(
+            2 to "Appearance",
+            3 to "Engine",
+            0 to "Automation",
+            4 to "Controls",
+            1 to "Webhooks",
+            5 to "Logs"
+        )
     }
 
     FishyBackground {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            if (activePage == null) {
-                Text(
-                    "Settings",
-                    color = HudColors.HeadingInk,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(12.dp))
-
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp)
-                ) {
-                    item {
-                        SettingsGroupCard(title = "GAMEPLAY") {
-                            SettingsListRow(
-                                icon = Icons.Default.AutoFixHigh,
-                                title = "Auto-Rejoin",
-                                value = buildString {
-                                    append(if (recoveryConfig.masterEnabled) "On" else "Off")
-                                    if (recoveryConfig.preferLowPlayerPublicServers) append(" · Small Servers")
-                                },
-                                onClick = { activePage = 0 }
-                            )
-                            HorizontalDivider(color = HudColors.tokens.cardBorder)
-                            SettingsListRow(
-                                icon = Icons.Default.Notifications,
-                                title = "Webhooks",
-                                value = if (discordConfig.enabled) {
-                                    if (discordConfig.reportIntervalMinutes > 0) "Every ${discordConfig.reportIntervalMinutes}m" else "Alerts Only"
-                                } else "Off",
-                                onClick = { activePage = 1 }
-                            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                settingsTabs.forEach { (tabId, label) ->
+                    AxiomPillChip(
+                        label = label,
+                        selected = activePage == tabId,
+                        onClick = { activePage = tabId },
+                        dotColor = when {
+                            tabId == 4 && controlsMode != ControlsMode.NONE -> HudColors.Emerald
+                            tabId == 4 && controlsMode == ControlsMode.NONE -> HudColors.Crimson
+                            tabId == 0 && recoveryConfig.masterEnabled -> HudColors.Emerald
+                            else -> null
                         }
-                    }
-
-                    item {
-                        SettingsGroupCard(title = "INTERFACE") {
-                            SettingsListRow(
-                                icon = Icons.Default.Palette,
-                                title = "Appearance",
-                                value = "${themeMode.label} · ${themePalette.label}",
-                                onClick = { activePage = 2 }
-                            )
-                        }
-                    }
-
-                    item {
-                        SettingsGroupCard(title = "SYSTEM") {
-                            SettingsListRow(
-                                icon = Icons.Default.Memory,
-                                title = "Engine & Display",
-                                value = displayPreset.label.substringBefore(" ·"),
-                                onClick = { activePage = 3 }
-                            )
-                            HorizontalDivider(color = HudColors.tokens.cardBorder)
-                            SettingsListRow(
-                                icon = Icons.Default.Tune,
-                                title = "Controls Bridge",
-                                value = controlsMode.label,
-                                valueColor = if (controlsMode == ControlsMode.NONE) HudColors.Crimson else HudColors.Emerald,
-                                onClick = { activePage = 4 }
-                            )
-                            HorizontalDivider(color = HudColors.tokens.cardBorder)
-                            SettingsListRow(
-                                icon = Icons.Default.Terminal,
-                                title = "Logs & Updates",
-                                value = "v${top.niunaijun.blackboxa.BuildConfig.VERSION_NAME}",
-                                onClick = { activePage = 5 }
-                            )
-                        }
-                    }
-                }
-            } else {
-                // Full-width Drill-Down Sub-Page with crisp Back Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    IconButton(onClick = { activePage = null }, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Default.ArrowBack, "Back", tint = HudColors.HeadingInk, modifier = Modifier.size(20.dp))
-                    }
-                    Text(
-                        pageTitle,
-                        color = HudColors.HeadingInk,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold
                     )
                 }
-                Spacer(Modifier.height(10.dp))
+            }
+            Spacer(Modifier.height(10.dp))
 
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    when (activePage) {
-                        0 -> AutomationSettingsSection(
-                            clones = clones,
-                            initialConfig = recoveryConfig,
-                            startAfterReboot = startAfterReboot,
-                            onToggleStartAfterReboot = onToggleStartAfterReboot,
-                            onSaveConfig = onSaveRecovery,
-                            onJoinAllRunningNow = onJoinAllRunningNow
-                        )
-                        1 -> WebhooksSettingsSection(
-                            initialDiscord = discordConfig,
-                            onSaveDiscord = onSaveDiscord,
-                            onSendDiscordReport = onSendDiscordReport
-                        )
-                        2 -> AppearanceSection(
-                            themeMode = themeMode,
-                            themePalette = themePalette,
-                            screenOrientation = screenOrientation,
-                            onSelectThemeMode = onSelectThemeMode,
-                            onSelectThemePalette = onSelectThemePalette,
-                            onSelectOrientation = onSelectOrientation
-                        )
-                        3 -> EngineSettingsSection(
-                            displayPreset = displayPreset,
-                            liveDisplayFps = liveDisplayFps,
-                            performanceMode = performanceMode,
-                            customDisplayConfig = customDisplayConfig,
-                            foregroundFallback = foregroundFallback,
-                            hideRoot = hideRoot,
-                            disableFlagSecure = disableFlagSecure,
-                            daemonEnabled = daemonEnabled,
-                            gmsEnabled = gmsEnabled,
-                            onSelectPreset = onSelectPreset,
-                            onSaveLiveFps = onSaveLiveFps,
-                            onTogglePerformanceMode = onTogglePerformanceMode,
-                            onSaveCustomDisplay = onSaveCustomDisplay,
-                            onToggleForegroundFallback = onToggleForegroundFallback,
-                            onToggleHideRoot = onToggleHideRoot,
-                            onToggleDisableFlagSecure = onToggleDisableFlagSecure,
-                            onToggleDaemon = onToggleDaemon,
-                            onToggleGms = onToggleGms,
-                            onRequestAllFilesAccess = onRequestAllFilesAccess,
-                            onRequestBatteryOptimization = onRequestBatteryOptimization
-                        )
-                        4 -> ControlsSetupSection(
-                            controlsMode = controlsMode,
-                            controlsDetail = controlsDetail,
-                            remoteServerUrl = remoteServerUrl,
-                            discoveredPairingPort = discoveredPairingPort,
-                            discoveredConnectPort = discoveredConnectPort,
-                            isSearchingAdb = isSearchingAdb,
-                            onConnectShizuku = onConnectShizuku,
-                            onConnectRoot = onConnectRoot,
-                            onStartAdbPairing = onStartAdbPairing,
-                            onStopAdbPairing = onStopAdbPairing,
-                            onManualAdbConnect = onManualAdbConnect,
-                            onOpenWirelessDebugSettings = onOpenWirelessDebugSettings,
-                            onToggleRemoteServer = onToggleRemoteServer,
-                            onCopyRemoteUrl = onCopyRemoteUrl
-                        )
-                        else -> LogsAndSystemSection(
-                            logs = logs,
-                            onClearLogs = onClearLogs,
-                            onCopyDiagnostics = onCopyDiagnostics,
-                            onExportLogcat = onExportLogcat,
-                            onCheckUpdates = onCheckUpdates
-                        )
-                    }
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                when (activePage) {
+                    0 -> AutomationSettingsSection(
+                        clones = clones,
+                        initialConfig = recoveryConfig,
+                        startAfterReboot = startAfterReboot,
+                        onToggleStartAfterReboot = onToggleStartAfterReboot,
+                        onSaveConfig = onSaveRecovery,
+                        onJoinAllRunningNow = onJoinAllRunningNow
+                    )
+                    1 -> WebhooksSettingsSection(
+                        initialDiscord = discordConfig,
+                        onSaveDiscord = onSaveDiscord,
+                        onSendDiscordReport = onSendDiscordReport
+                    )
+                    2 -> AppearanceSection(
+                        themeMode = themeMode,
+                        themePalette = themePalette,
+                        screenOrientation = screenOrientation,
+                        onSelectThemeMode = onSelectThemeMode,
+                        onSelectThemePalette = onSelectThemePalette,
+                        onSelectOrientation = onSelectOrientation
+                    )
+                    3 -> EngineSettingsSection(
+                        displayPreset = displayPreset,
+                        liveDisplayFps = liveDisplayFps,
+                        performanceMode = performanceMode,
+                        customDisplayConfig = customDisplayConfig,
+                        foregroundFallback = foregroundFallback,
+                        hideRoot = hideRoot,
+                        disableFlagSecure = disableFlagSecure,
+                        daemonEnabled = daemonEnabled,
+                        gmsEnabled = gmsEnabled,
+                        onSelectPreset = onSelectPreset,
+                        onSaveLiveFps = onSaveLiveFps,
+                        onTogglePerformanceMode = onTogglePerformanceMode,
+                        onSaveCustomDisplay = onSaveCustomDisplay,
+                        onToggleForegroundFallback = onToggleForegroundFallback,
+                        onToggleHideRoot = onToggleHideRoot,
+                        onToggleDisableFlagSecure = onToggleDisableFlagSecure,
+                        onToggleDaemon = onToggleDaemon,
+                        onToggleGms = onToggleGms,
+                        onRequestAllFilesAccess = onRequestAllFilesAccess,
+                        onRequestBatteryOptimization = onRequestBatteryOptimization
+                    )
+                    4 -> ControlsSetupSection(
+                        controlsMode = controlsMode,
+                        controlsDetail = controlsDetail,
+                        remoteServerUrl = remoteServerUrl,
+                        discoveredPairingPort = discoveredPairingPort,
+                        discoveredConnectPort = discoveredConnectPort,
+                        isSearchingAdb = isSearchingAdb,
+                        onConnectShizuku = onConnectShizuku,
+                        onConnectRoot = onConnectRoot,
+                        onStartAdbPairing = onStartAdbPairing,
+                        onStopAdbPairing = onStopAdbPairing,
+                        onManualAdbConnect = onManualAdbConnect,
+                        onOpenWirelessDebugSettings = onOpenWirelessDebugSettings,
+                        onToggleRemoteServer = onToggleRemoteServer,
+                        onCopyRemoteUrl = onCopyRemoteUrl
+                    )
+                    else -> LogsAndSystemSection(
+                        logs = logs,
+                        onClearLogs = onClearLogs,
+                        onCopyDiagnostics = onCopyDiagnostics,
+                        onExportLogcat = onExportLogcat,
+                        onCheckUpdates = onCheckUpdates
+                    )
                 }
             }
         }

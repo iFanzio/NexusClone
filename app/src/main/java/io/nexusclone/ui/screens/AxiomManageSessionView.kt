@@ -63,6 +63,7 @@ import io.nexusclone.data.RecoveryConfig
 import io.nexusclone.data.SessionLightMode
 import io.nexusclone.display.LiveDisplayManager
 import io.nexusclone.engine.SystemTelemetry
+import io.nexusclone.ui.theme.AxiomPillChip
 import io.nexusclone.ui.theme.FishyBackground
 import io.nexusclone.ui.theme.FishyGhostPillButton
 import io.nexusclone.ui.theme.FishyPrimaryPillButton
@@ -205,6 +206,16 @@ fun AxiomManageSessionView(
                                 MetricCell("UPTIME", SystemTelemetry.formatDuration(System.currentTimeMillis() - session.startedAtMs), HudColors.Cyan)
                                 MetricCell("RESTARTS", "${session.restartCount}", HudColors.HeadingInk)
                             }
+
+                            var appliedMsg by remember { mutableStateOf<String?>(null) }
+                            FishyGhostPillButton(
+                                text = appliedMsg ?: "Apply These Settings to All Sessions",
+                                onClick = {
+                                    val n = LiveDisplayManager.applyPerformancePresetToAll(context, session.instanceKey)
+                                    appliedMsg = "Applied to $n session(s) + saved as default!"
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 }
@@ -251,11 +262,10 @@ fun AxiomManageSessionView(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     SessionLightMode.entries.forEach { mode ->
-                                        FilterChip(
+                                        AxiomPillChip(
+                                            label = "${mode.label} (${mode.defaultFps} FPS)",
                                             selected = session.lightMode == mode,
-                                            onClick = { LiveDisplayManager.setLightMode(context, session.instanceKey, mode) },
-                                            colors = nexusChipColors(),
-                                            label = { Text("${mode.label} (${mode.defaultFps} FPS)", fontSize = 11.sp) }
+                                            onClick = { LiveDisplayManager.setLightMode(context, session.instanceKey, mode) }
                                         )
                                     }
                                 }
@@ -276,11 +286,10 @@ fun AxiomManageSessionView(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     RamTrimLevel.entries.forEach { lvl ->
-                                        FilterChip(
+                                        AxiomPillChip(
+                                            label = lvl.label,
                                             selected = session.ramTrimLevel == lvl,
-                                            onClick = { LiveDisplayManager.setRamTrimLevel(context, session.instanceKey, lvl) },
-                                            colors = nexusChipColors(),
-                                            label = { Text(lvl.label, fontSize = 11.sp) }
+                                            onClick = { LiveDisplayManager.setRamTrimLevel(context, session.instanceKey, lvl) }
                                         )
                                     }
                                 }
@@ -301,11 +310,10 @@ fun AxiomManageSessionView(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     listOf(8, 10, 15, 20, 30, 60).forEach { fps ->
-                                        FilterChip(
+                                        AxiomPillChip(
+                                            label = "$fps FPS",
                                             selected = session.fpsLimit == fps,
-                                            onClick = { LiveDisplayManager.setSessionFpsLimit(context, session.instanceKey, fps) },
-                                            colors = nexusChipColors(),
-                                            label = { Text("$fps", fontSize = 11.sp) }
+                                            onClick = { LiveDisplayManager.setSessionFpsLimit(context, session.instanceKey, fps) }
                                         )
                                     }
                                 }
@@ -328,11 +336,10 @@ fun AxiomManageSessionView(
                                 ) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         CpuLimitLevel.entries.forEach { lvl ->
-                                            FilterChip(
+                                            AxiomPillChip(
+                                                label = lvl.label,
                                                 selected = session.cpuLimit == lvl,
-                                                onClick = { LiveDisplayManager.setCpuLimit(context, session.instanceKey, lvl) },
-                                                colors = nexusChipColors(),
-                                                label = { Text(lvl.label, fontSize = 11.sp) }
+                                                onClick = { LiveDisplayManager.setCpuLimit(context, session.instanceKey, lvl) }
                                             )
                                         }
                                     }

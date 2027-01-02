@@ -517,3 +517,49 @@ fun HudStatusPill(
         )
     }
 }
+
+/**
+ * Razor-sharp Axiom selectable pill chip — replaces chunky Material3 FilterChips everywhere.
+ */
+@Composable
+fun AxiomPillChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    dotColor: Color? = null
+) {
+    val t = HudColors.tokens
+    val shape = RoundedCornerShape(8.dp)
+    val bg = if (selected) t.selectedBg else t.inputBg
+    val border = if (selected) t.accentPrimary.copy(alpha = 0.7f) else t.cardBorder
+    val fg = if (selected) t.headingInk else t.textMuted
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, border, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        if (dotColor != null) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            text = label,
+            color = fg,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}

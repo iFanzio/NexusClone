@@ -88,6 +88,7 @@ import io.nexusclone.data.ControlsMode
 import io.nexusclone.data.HostAppItem
 import io.nexusclone.data.InstanceStatus
 import io.nexusclone.data.LiveSessionState
+import io.nexusclone.ui.theme.AxiomPillChip
 import io.nexusclone.ui.theme.FishyBackground
 import io.nexusclone.ui.theme.FishyGhostPillButton
 import io.nexusclone.ui.theme.FishyPrimaryPillButton
@@ -258,16 +259,16 @@ fun LibraryScreen(
                             }
                             val stoppedCount = clones.count { !liveSessions.containsKey(it.instanceKey) }
                             listOf(
-                                0 to "All (${clones.size})",
-                                1 to "Online ($onlineCount)",
-                                2 to "Starting ($startingCount)",
-                                3 to "Stopped ($stoppedCount)"
-                            ).forEach { (idx, lbl) ->
-                                FilterChip(
+                                Triple(0, "All (${clones.size})", null),
+                                Triple(1, "Online ($onlineCount)", HudColors.Emerald),
+                                Triple(2, "Starting ($startingCount)", HudColors.Amber),
+                                Triple(3, "Stopped ($stoppedCount)", HudColors.TextSubtle)
+                            ).forEach { (idx, lbl, dot) ->
+                                AxiomPillChip(
+                                    label = lbl,
                                     selected = statusFilter == idx,
                                     onClick = { statusFilter = idx },
-                                    colors = nexusChipColors(),
-                                    label = { Text(lbl, fontSize = 11.sp) }
+                                    dotColor = dot
                                 )
                             }
                         }
@@ -360,13 +361,12 @@ fun LibraryScreen(
                             }
                         }
                     } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(cloneCols),
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = PaddingValues(bottom = 104.dp)
-                    ) {
+                        // Axiom sleek single-column horizontal session rows (no ugly chunky Launch bricks!)
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(bottom = 32.dp)
+                        ) {
                             items(filtered, key = { it.instanceKey }) { inst ->
                                 val live = liveSessions[inst.instanceKey]
                                 CloneLibraryCard(
@@ -582,89 +582,107 @@ private fun CloneLibraryCard(
             .then(if (selectMode) Modifier.clickable(onClick = onToggleSelect) else Modifier),
         accentColor = if (isSelected) HudColors.Cyan else HudColors.BorderSubtle
     ) {
-        Column(modifier = Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (selectMode) {
-                    NexusCheckbox(checked = isSelected, onCheckedChange = { onToggleSelect() })
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(HudColors.tokens.inputBg),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (iconBmp != null) {
-                            Image(iconBmp, contentDescription = instance.displayLabel, modifier = Modifier.size(32.dp))
-                        } else {
-                            Text(instance.appName.take(1).uppercase(), color = HudColors.HeadingInk, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        instance.displayLabel,
-                        color = HudColors.HeadingInk,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    HudStatusPill(
-                        text = if (live != null) {
-                            if (live.memoryMb > 0) "Live · ${live.memoryMb} MB" else live.instanceStatus.label
-                        } else "Slot #${instance.userId + 1}",
-                        color = if (live != null) HudColors.Emerald else HudColors.TextSubtle
-                    )
-                }
-                Box {
-                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.MoreVert, "Session menu", tint = HudColors.TextMuted, modifier = Modifier.size(17.dp))
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Rename") },
-                            leadingIcon = { Icon(Icons.Default.Edit, null, modifier = Modifier.size(16.dp)) },
-                            onClick = { menuExpanded = false; onRename() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Open Foreground") },
-                            leadingIcon = { Icon(Icons.Default.Launch, null, modifier = Modifier.size(16.dp)) },
-                            onClick = { menuExpanded = false; onLaunchForeground() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Executor Files") },
-                            leadingIcon = { Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(16.dp)) },
-                            onClick = { menuExpanded = false; onOpenFiles() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Stop Session") },
-                            leadingIcon = { Icon(Icons.Default.Stop, null, tint = HudColors.Amber, modifier = Modifier.size(16.dp)) },
-                            onClick = { menuExpanded = false; onStop() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Clear App Data") },
-                            leadingIcon = { Icon(Icons.Default.CleaningServices, null, modifier = Modifier.size(16.dp)) },
-                            onClick = { menuExpanded = false; onClearData() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Delete Session", color = HudColors.Crimson) },
-                            leadingIcon = { Icon(Icons.Default.Delete, null, tint = HudColors.Crimson, modifier = Modifier.size(16.dp)) },
-                            onClick = { menuExpanded = false; onDelete() }
-                        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (selectMode) {
+                NexusCheckbox(checked = isSelected, onCheckedChange = { onToggleSelect() })
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(HudColors.tokens.inputBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (iconBmp != null) {
+                        Image(iconBmp, contentDescription = instance.displayLabel, modifier = Modifier.size(34.dp))
+                    } else {
+                        Text(instance.appName.take(1).uppercase(), color = HudColors.HeadingInk, fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
-            FishyPrimaryPillButton(
-                text = if (live != null) "Live" else "Launch",
-                onClick = onStartLive,
-                modifier = Modifier.fillMaxWidth(),
-                leadingIcon = { Icon(Icons.Default.Tv, null, tint = HudColors.OnPrimary, modifier = Modifier.size(14.dp)) }
-            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    instance.displayLabel,
+                    color = HudColors.HeadingInk,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                HudStatusPill(
+                    text = if (live != null) {
+                        if (live.isHeadlessActive) "Headless · ${live.memoryMb} MB"
+                        else if (live.memoryMb > 0) "Online · ${live.memoryMb} MB · ${live.fpsLimit} FPS"
+                        else live.instanceStatus.label
+                    } else "Slot #${instance.userId + 1} · Ready",
+                    color = when {
+                        live == null -> HudColors.TextSubtle
+                        live.isHeadlessActive -> HudColors.Amber
+                        else -> HudColors.Emerald
+                    }
+                )
+            }
+
+            if (live != null) {
+                FishyGhostPillButton(
+                    text = "Open",
+                    onClick = onStartLive
+                )
+            } else {
+                FishyPrimaryPillButton(
+                    text = "Start",
+                    onClick = onStartLive,
+                    leadingIcon = { Icon(Icons.Default.PlayArrow, null, tint = HudColors.OnPrimary, modifier = Modifier.size(14.dp)) }
+                )
+            }
+
+            Box {
+                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Default.MoreVert, "Session menu", tint = HudColors.TextMuted, modifier = Modifier.size(18.dp))
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Rename") },
+                        leadingIcon = { Icon(Icons.Default.Edit, null, modifier = Modifier.size(16.dp)) },
+                        onClick = { menuExpanded = false; onRename() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Open Foreground") },
+                        leadingIcon = { Icon(Icons.Default.Launch, null, modifier = Modifier.size(16.dp)) },
+                        onClick = { menuExpanded = false; onLaunchForeground() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Executor Files") },
+                        leadingIcon = { Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(16.dp)) },
+                        onClick = { menuExpanded = false; onOpenFiles() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Stop Session") },
+                        leadingIcon = { Icon(Icons.Default.Stop, null, tint = HudColors.Amber, modifier = Modifier.size(16.dp)) },
+                        onClick = { menuExpanded = false; onStop() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Clear App Data") },
+                        leadingIcon = { Icon(Icons.Default.CleaningServices, null, modifier = Modifier.size(16.dp)) },
+                        onClick = { menuExpanded = false; onClearData() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Delete Session", color = HudColors.Crimson) },
+                        leadingIcon = { Icon(Icons.Default.Delete, null, tint = HudColors.Crimson, modifier = Modifier.size(16.dp)) },
+                        onClick = { menuExpanded = false; onDelete() }
+                    )
+                }
+            }
         }
     }
 }

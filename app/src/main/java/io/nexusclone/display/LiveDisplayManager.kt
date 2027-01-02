@@ -719,6 +719,48 @@ object LiveDisplayManager {
         updateSession(cur.copy(fpsLimit = clamped))
     }
 
+    /**
+     * Axiom-style "Apply to all sessions": copies a session's performance settings
+     * (Headless, Mode/FastFlags, RAM Trim, FPS Limit, CPU Limit, Mute) to every running session
+     * and saves them as the global defaults for new clones.
+     */
+    fun applyPerformancePresetToAll(context: Context, sourceKey: String): Int {
+        val src = _sessions.value[sourceKey] ?: return 0
+        val prefs = NexusPrefs(context)
+        prefs.defaultLightMode = src.lightMode
+        prefs.globalHeadlessEnabled = src.headlessEnabled
+        prefs.globalRamTrimLevel = src.ramTrimLevel
+        var count = 0
+        _sessions.value.values.forEach { s ->
+            val updated = prefs.loadInstanceSettings(s.instanceKey).copy(
+                cpuLimit = src.cpuLimit,
+                muteAudio = src.muteAudio,
+                lightMode = src.lightMode,
+                headlessEnabled = src.headlessEnabled,
+                ramTrimLevel = src.ramTrimLevel,
+                fpsLimit = src.fpsLimit,
+                fastFlagsEnabled = src.fastFlagsEnabled
+            )
+            prefs.saveInstanceSettings(s.instanceKey, updated)
+            AxiomPerformanceEngine.applyFastFlagsForClone(s.packageName, s.userId, src.lightMode, src.fpsLimit, src.headlessEnabled)
+            updateSession(
+                s.copy(
+                    cpuLimit = src.cpuLimit,
+                    muteAudio = src.muteAudio,
+                    lightMode = src.lightMode,
+                    headlessEnabled = src.headlessEnabled,
+                    isHeadlessActive = if (src.headlessEnabled) s.isHeadlessActive else false,
+                    ramTrimLevel = src.ramTrimLevel,
+                    fpsLimit = src.fpsLimit,
+                    fastFlagsEnabled = src.fastFlagsEnabled
+                )
+            )
+            scope.launch { applyCpuLimitShell(context.packageName, s.userId, src.cpuLimit) }
+            count++
+        }
+        return count
+    }
+
     private suspend fun applyCpuLimitShell(hostPkg: String, userId: Int, level: CpuLimitLevel) {
         if (ControlsBridge.activeMode.value == ControlsMode.NONE) return
         val procPattern = "${hostPkg}:p${userId}"

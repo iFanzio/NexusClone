@@ -95,6 +95,7 @@ import io.nexusclone.data.RecoveryConfig
 import io.nexusclone.data.SystemTelemetrySnapshot
 import io.nexusclone.display.LiveDisplayManager
 import io.nexusclone.engine.SystemTelemetry
+import io.nexusclone.ui.theme.AxiomPillChip
 import io.nexusclone.ui.theme.FishyBackground
 import io.nexusclone.ui.theme.FishyGhostPillButton
 import io.nexusclone.ui.theme.FishyPrimaryPillButton
@@ -191,6 +192,11 @@ fun SessionsScreen(
     if (fullSession != null) {
         FullScreenLiveViewer(
             session = fullSession,
+            allSessions = sessionList,
+            onSwitchSession = { newKey ->
+                LiveDisplayManager.wakeFromHeadless(newKey)
+                fullScreenKey = newKey
+            },
             onClose = {
                 fullScreenKey = null
                 onFullScreenChanged(manageSession != null)
@@ -1003,6 +1009,8 @@ private fun DetailedSessionView(
 @Composable
 private fun FullScreenLiveViewer(
     session: LiveSessionState,
+    allSessions: List<LiveSessionState> = emptyList(),
+    onSwitchSession: (String) -> Unit = {},
     onClose: () -> Unit,
     onRetryPreview: () -> Unit,
     onJoinTarget: () -> Unit,
@@ -1069,6 +1077,25 @@ private fun FullScreenLiveViewer(
                     }
                     IconButton(onClick = onStop) {
                         Icon(Icons.Default.Stop, "Stop", tint = HudColors.Crimson)
+                    }
+                }
+            }
+            if (allSessions.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(HudColors.NavBg)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    allSessions.forEach { s ->
+                        AxiomPillChip(
+                            label = s.label,
+                            selected = s.instanceKey == session.instanceKey,
+                            onClick = { onSwitchSession(s.instanceKey) },
+                            dotColor = if (s.isHeadlessActive) HudColors.Amber else HudColors.Emerald
+                        )
                     }
                 }
             }

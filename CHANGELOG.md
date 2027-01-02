@@ -2,6 +2,14 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v3.3.0] - 2027-01-02
+
+### Complete Axiom UI/UX Rebuild (Settings, Library Launch Rows & Session Presets)
+- **Axiom Direct-Tab Settings:** Replaced the old drill-down chevron list with Axiom's direct horizontal pill tab bar (**`Appearance` · `Engine` · `Automation` · `Controls` · `Webhooks` · `Logs`**) with live status dots.
+- **Axiom Horizontal Launch Rows (Library):** Replaced the bulky 2-column square cards and giant white `Launch` bricks with sleek single-column Axiom session rows (app icon + status dot + inline RAM/FPS + compact `Start`/`Open` pill + 3-dot menu).
+- **Razor-Sharp `AxiomPillChip` Everywhere:** Replaced chunky default Material3 `FilterChip`s across Settings, Library, and Manage Session with crisp hairline-bordered Axiom pill chips.
+- **Apply Settings to All Sessions:** 1-tap **"Apply These Settings to All Sessions"** button inside **Manage session** to push Headless, FastFlags (`Default/Light/Ultralight`), RAM Trimming, FPS Cap, CPU Priority, and Mute to every running clone and save as global defaults.
+
 ## [v3.2.0] - 2027-01-02
 
 ### Full Axiom Dashboard Layout Redesign & Headless Performance Engine
