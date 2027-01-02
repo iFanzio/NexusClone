@@ -158,37 +158,9 @@ fun LibraryScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            // Clean Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Library", color = HudColors.HeadingInk, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = HudColors.tokens.ghostBg,
-                    border = BorderStroke(1.dp, HudColors.tokens.cardBorder),
-                    modifier = Modifier.clickable(onClick = onOpenControlsSetup)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        HudStatusPill(
-                            text = if (controlsMode == ControlsMode.NONE) "Connect Controls" else controlsMode.label,
-                            color = if (controlsMode == ControlsMode.NONE) HudColors.Crimson else HudColors.Emerald
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            // Smooth Sliding Segmented Sub-Nav: Clones | Files | Backups
+            // Smooth Sliding Segmented Sub-Nav: Clones | Files | Backups (Topbar already shows Library!)
             NexusSlidingTabs(
                 tabs = listOf("Clones", "Files", "Backups"),
                 selectedIndex = subTab,

@@ -97,15 +97,15 @@ fun AccountsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Accounts", color = HudColors.HeadingInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                if (cookies.isNotEmpty()) {
+            if (cookies.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("${cookies.size} saved account(s)", color = HudColors.TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FishyGhostPillButton(
                             text = if (selectMode) "Done" else "Select",
@@ -127,9 +127,8 @@ fun AccountsScreen(
                         }
                     }
                 }
+                Spacer(Modifier.height(8.dp))
             }
-
-            Spacer(Modifier.height(10.dp))
 
             // Primary Action Row: Browser Login | Paste Cookies (Single/Bulk)
             Row(

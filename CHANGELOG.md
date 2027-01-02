@@ -2,6 +2,19 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v3.2.0] - 2027-01-02
+
+### Full Axiom Dashboard Layout Redesign & Headless Performance Engine
+- **True Headless Mode + FastFlags + RAM Trimming (`AxiomPerformanceEngine`):**
+  - **Headless Mode:** Automatically suspends preview frame capture after 20s idle (`0%` bitmap/GPU copy overhead while scripts & menus keep running) and wakes live picture in 1 tap.
+  - **Roblox FastFlags (`Default` / `Light` / `Ultralight`):** Automatically writes `ClientAppSettings.json` into each clone's sandbox to cap internal TaskScheduler FPS, disable shadows/post-FX/grass, and lower texture mipmaps.
+  - **Active RAM Trimming (`Balanced / Aggressive / Maximum`):** Automatically trims unused game memory via `am send-trim-memory` when clones exceed threshold MB.
+- **Complete Axiom `Sessions` & `Manage Session` Layout Overhaul:**
+  - Removed duplicate page headers across Sessions, Library, and Accounts so the Axiom Topbar owns navigation cleanly.
+  - Redesigned **Sessions** into **Axiom Cards** (16:10 live preview / Headless canvas, overlaid emerald `• Online` pill, mode badge, 3 color-coded `RAM / FPS / CPU` progress bars, `Uptime · Restarts`, and `Restart` + `Manage session` buttons) and **Axiom Compact List** (single-column rows with mini thumbnail & inline metrics).
+  - Added full **Manage Session** page (`Performance` / `Automation` / `Controls` tabs) with Axiom's signature left emerald active-highlight bars.
+- **All 7 Signature Axiom Themes:** **Axiom**, **Deep Sea**, **Honeycomb**, **Moss**, **Cherry Cola**, **Frost**, and **Sorbet** across Obsidian, Paper, and Pure Black modes.
+
 ## [v3.1.0] - 2027-01-02
 
 ### Full Axiom Lite Layout & Feature Suite

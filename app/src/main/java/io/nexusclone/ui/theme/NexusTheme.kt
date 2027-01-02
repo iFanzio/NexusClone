@@ -83,37 +83,42 @@ data class NexusColorTokens(
 fun resolveTokens(mode: ThemeMode, palette: ThemePalette): NexusColorTokens {
     val isLight = mode == ThemeMode.LIGHT
 
-    // Primary button fill, hover/secondary, and guaranteed high-contrast foreground text
+    // Axiom's 7 signature themes (Axiom, Deep Sea, Honeycomb, Moss, Cherry Cola, Frost, Sorbet)
     val (primaryFill, primarySecondary, onPrimaryColor) = when (palette) {
-        ThemePalette.MONOCHROME -> if (isLight) {
+        ThemePalette.AXIOM -> if (isLight) {
             Triple(Color(0xFF171717), Color(0xFF343434), Color(0xFFFFFFFF))
         } else {
             Triple(Color(0xFFF5F5F5), Color(0xFFDEDEDE), Color(0xFF151515))
         }
-        ThemePalette.COBALT -> if (isLight) {
-            Triple(Color(0xFF2563EB), Color(0xFF1D4ED8), Color(0xFFFFFFFF))
+        ThemePalette.DEEP_SEA -> if (isLight) {
+            Triple(Color(0xFF0369A1), Color(0xFF075985), Color(0xFFFFFFFF))
         } else {
-            Triple(Color(0xFF3B82F6), Color(0xFF2563EB), Color(0xFFFFFFFF))
+            Triple(Color(0xFF38BDF8), Color(0xFF0284C7), Color(0xFF041A27))
         }
-        ThemePalette.EMERALD -> if (isLight) {
-            Triple(Color(0xFF059669), Color(0xFF047857), Color(0xFFFFFFFF))
+        ThemePalette.HONEYCOMB -> if (isLight) {
+            Triple(Color(0xFFB45309), Color(0xFF92400E), Color(0xFFFFFFFF))
         } else {
-            Triple(Color(0xFF10B981), Color(0xFF059669), Color(0xFF052014))
+            Triple(Color(0xFFFBBF24), Color(0xFFD97706), Color(0xFF1C1302))
         }
-        ThemePalette.AMETHYST -> if (isLight) {
-            Triple(Color(0xFF7C3AED), Color(0xFF6D28D9), Color(0xFFFFFFFF))
+        ThemePalette.MOSS -> if (isLight) {
+            Triple(Color(0xFF15803D), Color(0xFF166534), Color(0xFFFFFFFF))
         } else {
-            Triple(Color(0xFF8B5CF6), Color(0xFF7C3AED), Color(0xFFFFFFFF))
+            Triple(Color(0xFF4ADE80), Color(0xFF22C55E), Color(0xFF052010))
         }
-        ThemePalette.CRIMSON -> if (isLight) {
-            Triple(Color(0xFFDC2626), Color(0xFFB91C1C), Color(0xFFFFFFFF))
+        ThemePalette.CHERRY_COLA -> if (isLight) {
+            Triple(Color(0xFFBE123C), Color(0xFF9F1239), Color(0xFFFFFFFF))
         } else {
-            Triple(Color(0xFFE11D48), Color(0xFFBE123C), Color(0xFFFFFFFF))
+            Triple(Color(0xFFFB7185), Color(0xFFE11D48), Color(0xFF24060D))
         }
-        ThemePalette.AMBER -> if (isLight) {
-            Triple(Color(0xFFD97706), Color(0xFFB45309), Color(0xFFFFFFFF))
+        ThemePalette.FROST -> if (isLight) {
+            Triple(Color(0xFF475569), Color(0xFF334155), Color(0xFFFFFFFF))
         } else {
-            Triple(Color(0xFFF59E0B), Color(0xFFD97706), Color(0xFF171204))
+            Triple(Color(0xFFBAE6FD), Color(0xFF7DD3FC), Color(0xFF082032))
+        }
+        ThemePalette.SORBET -> if (isLight) {
+            Triple(Color(0xFF9333EA), Color(0xFF7E22CE), Color(0xFFFFFFFF))
+        } else {
+            Triple(Color(0xFFC084FC), Color(0xFFA855F7), Color(0xFF1B0829))
         }
     }
 
@@ -229,7 +234,7 @@ fun resolveTokens(mode: ThemeMode, palette: ThemePalette): NexusColorTokens {
 }
 
 object HudColors {
-    var tokens by mutableStateOf(resolveTokens(ThemeMode.DARK, ThemePalette.MONOCHROME))
+    var tokens by mutableStateOf(resolveTokens(ThemeMode.DARK, ThemePalette.AXIOM))
 
     val BgTop: Color get() = tokens.bgTop
     val BgMid: Color get() = tokens.bgMid
@@ -304,7 +309,7 @@ fun nexusChipColors(): SelectableChipColors {
 @Composable
 fun NexusTheme(
     mode: ThemeMode = ThemeMode.DARK,
-    palette: ThemePalette = ThemePalette.MONOCHROME,
+    palette: ThemePalette = ThemePalette.AXIOM,
     content: @Composable () -> Unit
 ) {
     val t = resolveTokens(mode, palette)

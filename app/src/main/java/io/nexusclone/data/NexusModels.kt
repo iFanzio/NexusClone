@@ -17,12 +17,26 @@ enum class ThemeMode(val label: String) {
 }
 
 enum class ThemePalette(val label: String) {
-    MONOCHROME("Axiom"),
-    COBALT("Cobalt"),
-    EMERALD("Emerald"),
-    AMETHYST("Amethyst"),
-    CRIMSON("Crimson"),
-    AMBER("Amber")
+    AXIOM("Axiom"),
+    DEEP_SEA("Deep Sea"),
+    HONEYCOMB("Honeycomb"),
+    MOSS("Moss"),
+    CHERRY_COLA("Cherry Cola"),
+    FROST("Frost"),
+    SORBET("Sorbet")
+}
+
+enum class SessionLightMode(val label: String, val defaultFps: Int) {
+    DEFAULT("Default", 30),
+    LIGHT("Light", 15),
+    ULTRALIGHT("Ultralight", 10)
+}
+
+enum class RamTrimLevel(val label: String, val thresholdMb: Int) {
+    OFF("Off", 0),
+    BALANCED("Balanced (600 MB)", 600),
+    AGGRESSIVE("Aggressive (420 MB)", 420),
+    MAXIMUM("Maximum (280 MB)", 280)
 }
 
 enum class ScreenOrientationMode(val label: String) {
@@ -96,7 +110,13 @@ data class AutoClickPoint(
 
 data class InstanceSettings(
     val cpuLimit: CpuLimitLevel = CpuLimitLevel.OFF,
-    val muteAudio: Boolean = false
+    val muteAudio: Boolean = false,
+    val lightMode: SessionLightMode = SessionLightMode.LIGHT,
+    val headlessEnabled: Boolean = false,
+    val headlessDelaySec: Int = 20,
+    val ramTrimLevel: RamTrimLevel = RamTrimLevel.BALANCED,
+    val fpsLimit: Int = 15,
+    val fastFlagsEnabled: Boolean = true
 )
 
 enum class LogEventType(val label: String) {
@@ -168,6 +188,13 @@ data class LiveSessionState(
     val safeAutoTap: Boolean = true,
     val cpuLimit: CpuLimitLevel = CpuLimitLevel.OFF,
     val muteAudio: Boolean = false,
+    val lightMode: SessionLightMode = SessionLightMode.LIGHT,
+    val headlessEnabled: Boolean = false,
+    val isHeadlessActive: Boolean = false,
+    val ramTrimLevel: RamTrimLevel = RamTrimLevel.BALANCED,
+    val fpsLimit: Int = 15,
+    val fastFlagsEnabled: Boolean = true,
+    val restartCount: Int = 0,
     val lastUserTouchMs: Long = 0L
 )
 

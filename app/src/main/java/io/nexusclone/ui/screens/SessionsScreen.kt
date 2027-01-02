@@ -22,11 +22,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -125,6 +127,7 @@ fun SessionsScreen(
     onFullScreenChanged: (Boolean) -> Unit = {}
 ) {
     var fullScreenKey by remember { mutableStateOf<String?>(null) }
+    var manageSessionKey by remember { mutableStateOf<String?>(null) }
     var focusedKey by remember { mutableStateOf<String?>(null) }
     var confirmAction by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var idleScreenActive by remember { mutableStateOf(false) }
@@ -135,8 +138,9 @@ fun SessionsScreen(
     }
 
     val fullSession = fullScreenKey?.let { sessions[it] }
-    LaunchedEffect(fullSession != null || idleScreenActive) {
-        onFullScreenChanged(fullSession != null || idleScreenActive)
+    val manageSession = manageSessionKey?.let { sessions[it] }
+    LaunchedEffect(fullSession != null || idleScreenActive || manageSession != null) {
+        onFullScreenChanged(fullSession != null || idleScreenActive || manageSession != null)
     }
     if (idleScreenActive) {
         // Axiom-style pure-black OLED Idle Screen (0% GPU burn, double-tap to wake)
@@ -189,14 +193,35 @@ fun SessionsScreen(
             session = fullSession,
             onClose = {
                 fullScreenKey = null
-                onFullScreenChanged(false)
+                onFullScreenChanged(manageSession != null)
             },
             onRetryPreview = { onRetryPreview(fullSession.instanceKey) },
             onJoinTarget = { onJoinTarget(fullSession.instanceKey) },
             onStop = {
                 fullScreenKey = null
+                manageSessionKey = null
                 onFullScreenChanged(false)
                 onStopSession(fullSession.instanceKey)
+            }
+        )
+        return
+    }
+    if (manageSession != null) {
+        AxiomManageSessionView(
+            session = manageSession,
+            recoveryConfig = recoveryConfig,
+            onBack = { manageSessionKey = null },
+            onOpenFullView = { fullScreenKey = manageSession.instanceKey },
+            onRetryPreview = { onRetryPreview(manageSession.instanceKey) },
+            onJoinTarget = { onJoinTarget(manageSession.instanceKey) },
+            onToggleAutoRejoin = onToggleAutoRejoin,
+            onEditGameTarget = {
+                manageSessionKey = null
+                onEditGameTarget()
+            },
+            onStop = {
+                manageSessionKey = null
+                onStopSession(manageSession.instanceKey)
             }
         )
         return
@@ -209,20 +234,28 @@ fun SessionsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            // Top Header (Midnight-inspired): Sessions on left | Restart, Stop & Start All on right
+            // Axiom Unified Action Toolbar (no redundant big title — Topbar has it!)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    "Sessions",
-                    color = HudColors.HeadingInk,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HudStatusPill(
+                        text = "${sessions.size} Online",
+                        color = if (sessions.isNotEmpty()) HudColors.Emerald else HudColors.TextSubtle
+                    )
+                    Text(
+                        "CPU ${telemetry.cpuPercent}% · RAM ${telemetry.ramPercent}%",
+                        color = HudColors.TextMuted,
+                        fontSize = 11.sp
+                    )
+                }
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -232,30 +265,30 @@ fun SessionsScreen(
                         shape = RoundedCornerShape(10.dp),
                         color = HudColors.tokens.ghostBg,
                         border = BorderStroke(1.dp, HudColors.tokens.ghostBorder),
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(34.dp)
                     ) {
                         IconButton(onClick = { idleScreenActive = true }) {
-                            Icon(Icons.Default.VisibilityOff, "Idle Screen", tint = HudColors.tokens.ghostText, modifier = Modifier.size(17.dp))
+                            Icon(Icons.Default.VisibilityOff, "Idle Screen", tint = HudColors.tokens.ghostText, modifier = Modifier.size(16.dp))
                         }
                     }
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = HudColors.tokens.ghostBg,
                         border = BorderStroke(1.dp, HudColors.tokens.ghostBorder),
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(34.dp)
                     ) {
                         IconButton(onClick = onRestartRunning) {
-                            Icon(Icons.Default.RestartAlt, "Restart All", tint = HudColors.tokens.ghostText, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.RestartAlt, "Restart All", tint = HudColors.tokens.ghostText, modifier = Modifier.size(17.dp))
                         }
                     }
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = HudColors.tokens.ghostBg,
                         border = BorderStroke(1.dp, HudColors.tokens.ghostBorder),
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(34.dp)
                     ) {
                         IconButton(onClick = onStopAll) {
-                            Icon(Icons.Default.Stop, "Stop All", tint = HudColors.Crimson, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Stop, "Stop All", tint = HudColors.Crimson, modifier = Modifier.size(17.dp))
                         }
                     }
                     NexusLoadingButton(
@@ -263,51 +296,18 @@ fun SessionsScreen(
                         loadingText = "Queue...",
                         isLoading = batchStatus != null,
                         onClick = onStartAll,
-                        leadingIcon = { Icon(Icons.Default.PlayArrow, null, tint = HudColors.OnPrimary, modifier = Modifier.size(15.dp)) }
+                        leadingIcon = { Icon(Icons.Default.PlayArrow, null, tint = HudColors.OnPrimary, modifier = Modifier.size(14.dp)) }
                     )
                 }
             }
 
             Spacer(Modifier.height(10.dp))
 
-            // Axiom-style 3-Column Overview Metric Bar with semantic color accents
-            HudCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text("ONLINE", color = HudColors.TextSubtle, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
-                        Text("${sessions.size} active", color = HudColors.Emerald, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text("Up ${SystemTelemetry.formatDuration(telemetry.uptimeMs)}", color = HudColors.TextMuted, fontSize = 10.sp)
-                    }
-                    Column {
-                        Text("CPU", color = HudColors.TextSubtle, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
-                        Text("${telemetry.cpuPercent}%", color = HudColors.Cyan, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text("${telemetry.cpuCores} cores", color = HudColors.TextMuted, fontSize = 10.sp)
-                    }
-                    Column {
-                        Text("MEMORY", color = HudColors.TextSubtle, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
-                        Text("${telemetry.ramPercent}%", color = HudColors.Amber, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            String.format(Locale.US, "%.1f/%.1f GB", telemetry.usedRamGb, telemetry.totalRamGb),
-                            color = HudColors.TextMuted,
-                            fontSize = 10.sp
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            // Smooth Sliding Segmented View Switcher: Compact | Detailed
+            // Axiom View Switcher: Cards | Compact
             NexusSlidingTabs(
-                tabs = listOf("Compact", "Detailed"),
-                selectedIndex = if (isDetailedMode) 1 else 0,
-                onSelect = { onSetDetailedMode(it == 1) }
+                tabs = listOf("Cards", "Compact"),
+                selectedIndex = if (isDetailedMode) 0 else 1,
+                onSelect = { onSetDetailedMode(it == 0) }
             )
 
             if (batchStatus != null) {
@@ -316,7 +316,7 @@ fun SessionsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -333,59 +333,60 @@ fun SessionsScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("No active live sessions", color = HudColors.HeadingInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(6.dp))
+                        Text("No sessions running", color = HudColors.HeadingInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            "Tap Start All above or launch a clone from Library.",
+                            "Tap Start All above to boot clones sequentially with Headless & FastFlags, or launch one from Library.",
                             color = HudColors.TextMuted,
-                            fontSize = 13.sp
+                            fontSize = 12.sp
                         )
                     }
                 }
-            } else if (!isDetailedMode) {
-                val compactCols = if (isWideScreen) 3 else 2
+            } else if (isDetailedMode) {
+                // AXIOM CARDS GRID (1-col crisp cards on phone, 2-col on tablet/landscape)
+                val cols = if (isWideScreen) 2 else 1
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(compactCols),
+                    columns = GridCells.Fixed(cols),
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 104.dp)
+                    contentPadding = PaddingValues(bottom = 32.dp)
                 ) {
                     items(sessionList, key = { it.instanceKey }) { s ->
-                        CompactSessionCard(
+                        AxiomSessionCard(
                             session = s,
-                            onOpenFull = { fullScreenKey = s.instanceKey },
-                            onFocusDetailed = {
-                                focusedKey = s.instanceKey
-                                onSetDetailedMode(true)
+                            onOpenFull = {
+                                LiveDisplayManager.wakeFromHeadless(s.instanceKey)
+                                fullScreenKey = s.instanceKey
                             },
-                            onRetry = { onRetryPreview(s.instanceKey) },
-                            onStop = { onStopSession(s.instanceKey) }
+                            onManage = { manageSessionKey = s.instanceKey },
+                            onRestart = { onRetryPreview(s.instanceKey) },
+                            onWakeHeadless = { LiveDisplayManager.wakeFromHeadless(s.instanceKey) }
                         )
                     }
                 }
-            } else if (activeFocused != null) {
-                DetailedSessionView(
-                    focused = activeFocused,
-                    otherSessions = sessionList.filter { it.instanceKey != activeFocused.instanceKey },
-                    isWideScreen = isWideScreen,
-                    recoveryConfig = recoveryConfig,
-                    onSelectInstance = { focusedKey = it },
-                    onOpenFull = { fullScreenKey = activeFocused.instanceKey },
-                    onRejoin = {
-                        confirmAction = "Rejoin ${activeFocused.label}?" to { onJoinTarget(activeFocused.instanceKey) }
-                    },
-                    onRetryPreview = { onRetryPreview(activeFocused.instanceKey) },
-                    onStop = {
-                        confirmAction = "Stop ${activeFocused.label}?" to { onStopSession(activeFocused.instanceKey) }
-                    },
-                    onToggleAutoRejoin = onToggleAutoRejoin,
-                    onEditGameTarget = onEditGameTarget,
-                    modifier = Modifier.weight(1f)
-                )
+            } else {
+                // AXIOM COMPACT MOBILE LIST (matching getaxiom.download mobile companion)
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 32.dp)
+                ) {
+                    items(sessionList, key = { it.instanceKey }) { s ->
+                        AxiomCompactSessionRow(
+                            session = s,
+                            onOpenFull = {
+                                LiveDisplayManager.wakeFromHeadless(s.instanceKey)
+                                fullScreenKey = s.instanceKey
+                            },
+                            onManage = { manageSessionKey = s.instanceKey },
+                            onRestart = { onRetryPreview(s.instanceKey) }
+                        )
+                    }
+                }
             }
         }
     }
@@ -1246,7 +1247,7 @@ private fun FullScreenLiveViewer(
  * into the active VirtualDisplay in real time.
  */
 @Composable
-private fun PhoneKeyboardBar(
+internal fun PhoneKeyboardBar(
     instanceKey: String,
     onPaste: () -> Unit,
     onDismiss: () -> Unit

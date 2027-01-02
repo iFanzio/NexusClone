@@ -25,7 +25,10 @@ import io.nexusclone.data.InstanceStatus
 import io.nexusclone.data.LiveSessionState
 import io.nexusclone.data.LogEventType
 import io.nexusclone.data.NexusPrefs
+import io.nexusclone.data.RamTrimLevel
 import io.nexusclone.data.ResolvedDisplaySpec
+import io.nexusclone.data.SessionLightMode
+import io.nexusclone.engine.AxiomPerformanceEngine
 import io.nexusclone.engine.CloneEngineManager
 import io.nexusclone.engine.SystemTelemetry
 import io.nexusclone.recovery.AutoRecoveryEngine
@@ -150,6 +153,17 @@ object LiveDisplayManager {
         holders[key] = ActiveHolder(vd, reader, thread, handler)
 
         val instSettings = prefs.loadInstanceSettings(key)
+        // Apply Axiom FastFlags (`ClientAppSettings.json`) BEFORE launching Roblox
+        if (instSettings.fastFlagsEnabled || instSettings.headlessEnabled) {
+            AxiomPerformanceEngine.applyFastFlagsForClone(
+                packageName = instance.packageName,
+                userId = instance.userId,
+                mode = instSettings.lightMode,
+                fpsLimit = instSettings.fpsLimit,
+                headlessRenderFlags = instSettings.headlessEnabled
+            )
+        }
+        val prevRestartCount = _sessions.value[key]?.restartCount ?: 0
         val recCfg = prefs.loadRecoveryConfig()
         val initialPoints = if (recCfg.shareAutoClickPoints && recCfg.sharedAutoClickPoints.isNotEmpty()) {
             recCfg.sharedAutoClickPoints
@@ -178,7 +192,15 @@ object LiveDisplayManager {
                 shareAutoClickAll = recCfg.shareAutoClickPoints,
                 safeAutoTap = recCfg.safeAutoTapEnabled,
                 cpuLimit = instSettings.cpuLimit,
-                muteAudio = instSettings.muteAudio
+                muteAudio = instSettings.muteAudio,
+                lightMode = instSettings.lightMode,
+                headlessEnabled = instSettings.headlessEnabled,
+                isHeadlessActive = false,
+                ramTrimLevel = instSettings.ramTrimLevel,
+                fpsLimit = instSettings.fpsLimit,
+                fastFlagsEnabled = instSettings.fastFlagsEnabled,
+                restartCount = prevRestartCount,
+                lastUserTouchMs = System.currentTimeMillis()
             )
         )
         if (instSettings.cpuLimit != CpuLimitLevel.OFF) {
@@ -266,6 +288,7 @@ object LiveDisplayManager {
         }
         var lastCaptureMs = 0L
         var lastMemSampleMs = 0L
+        var lastTrimMs = 0L
         var lastOrientCheckMs = 0L
         val minFrameIntervalMs = (1000L / fps.coerceAtLeast(1))
 
@@ -273,6 +296,27 @@ object LiveDisplayManager {
             val now = System.currentTimeMillis()
             val image = runCatching { r.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
             try {
+                val prevBefore = _sessions.value[key]
+                // True Headless Mode: drop frames with 0% bitmap/GPU copy cost while scripts keep running!
+                if (prevBefore != null && prevBefore.headlessEnabled) {
+                    val idleElapsed = now - maxOf(prevBefore.lastUserTouchMs, prevBefore.startedAtMs)
+                    if (!prevBefore.isHeadlessActive && prevBefore.instanceStatus == InstanceStatus.IN_GAME && idleElapsed >= 20_000L) {
+                        updateSession(prevBefore.copy(isHeadlessActive = true, statusText = "Headless · ${prevBefore.memoryMb} MB"))
+                    }
+                    if (_sessions.value[key]?.isHeadlessActive == true) {
+                        // Still sample RAM & trim memory periodically even while Headless!
+                        if (now - lastMemSampleMs >= 6000L) {
+                            lastMemSampleMs = now
+                            val memMb = SystemTelemetry.sampleCloneRamMb(appContext, prevBefore.userId)
+                            updateSession(prevBefore.copy(isHeadlessActive = true, memoryMb = memMb, statusText = "Headless · $memMb MB"))
+                            if (prevBefore.ramTrimLevel != RamTrimLevel.OFF && memMb >= prevBefore.ramTrimLevel.thresholdMb && now - lastTrimMs >= 20_000L) {
+                                lastTrimMs = now
+                                scope.launch { AxiomPerformanceEngine.trimCloneMemory(appContext, prevBefore.userId, prevBefore.ramTrimLevel) }
+                            }
+                        }
+                        return@setOnImageAvailableListener
+                    }
+                }
                 if (now - lastCaptureMs < minFrameIntervalMs) return@setOnImageAvailableListener
                 lastCaptureMs = now
                 val plane = image.planes.firstOrNull() ?: return@setOnImageAvailableListener
@@ -319,6 +363,13 @@ object LiveDisplayManager {
                             statusText = if (memMb > 0) "Live · $memMb MB" else "Live"
                         )
                     )
+
+                    if (sampledNow && prev.ramTrimLevel != RamTrimLevel.OFF &&
+                        memMb >= prev.ramTrimLevel.thresholdMb && now - lastTrimMs >= 20_000L
+                    ) {
+                        lastTrimMs = now
+                        scope.launch { AxiomPerformanceEngine.trimCloneMemory(appContext, prev.userId, prev.ramTrimLevel) }
+                    }
 
                     // Auto-landscape detection when joining a game (throttled to every 1.5s)
                     if (!prev.isLandscape && now - lastOrientCheckMs >= 1500L && now >= (manualRotationUntilMs[key] ?: 0L)) {
@@ -608,6 +659,64 @@ object LiveDisplayManager {
         }
         val anyUnmuted = _sessions.value.values.any { !it.muteAudio }
         scope.launch { applyMuteAudioShell(context.packageName, muted && !anyUnmuted) }
+    }
+
+    fun setHeadlessMode(context: Context, instanceKey: String, enabled: Boolean) {
+        val prefs = NexusPrefs(context)
+        val existing = prefs.loadInstanceSettings(instanceKey)
+        prefs.saveInstanceSettings(instanceKey, existing.copy(headlessEnabled = enabled))
+        val cur = _sessions.value[instanceKey] ?: return
+        AxiomPerformanceEngine.applyFastFlagsForClone(cur.packageName, cur.userId, cur.lightMode, cur.fpsLimit, enabled)
+        updateSession(
+            cur.copy(
+                headlessEnabled = enabled,
+                isHeadlessActive = enabled,
+                lastUserTouchMs = if (enabled) 0L else System.currentTimeMillis(),
+                statusText = if (enabled) "Headless · ${cur.memoryMb} MB" else "Live · ${cur.memoryMb} MB"
+            )
+        )
+    }
+
+    fun wakeFromHeadless(instanceKey: String) {
+        val cur = _sessions.value[instanceKey] ?: return
+        updateSession(
+            cur.copy(
+                isHeadlessActive = false,
+                lastUserTouchMs = System.currentTimeMillis(),
+                statusText = if (cur.memoryMb > 0) "Live · ${cur.memoryMb} MB" else "Live"
+            )
+        )
+    }
+
+    fun setLightMode(context: Context, instanceKey: String, mode: SessionLightMode) {
+        val prefs = NexusPrefs(context)
+        val existing = prefs.loadInstanceSettings(instanceKey)
+        val updated = existing.copy(lightMode = mode, fpsLimit = mode.defaultFps, fastFlagsEnabled = mode != SessionLightMode.DEFAULT)
+        prefs.saveInstanceSettings(instanceKey, updated)
+        val cur = _sessions.value[instanceKey] ?: return
+        AxiomPerformanceEngine.applyFastFlagsForClone(cur.packageName, cur.userId, mode, mode.defaultFps, cur.headlessEnabled)
+        updateSession(cur.copy(lightMode = mode, fpsLimit = mode.defaultFps, fastFlagsEnabled = updated.fastFlagsEnabled))
+    }
+
+    fun setRamTrimLevel(context: Context, instanceKey: String, level: RamTrimLevel) {
+        val prefs = NexusPrefs(context)
+        val existing = prefs.loadInstanceSettings(instanceKey)
+        prefs.saveInstanceSettings(instanceKey, existing.copy(ramTrimLevel = level))
+        val cur = _sessions.value[instanceKey] ?: return
+        updateSession(cur.copy(ramTrimLevel = level))
+        if (level != RamTrimLevel.OFF) {
+            scope.launch { AxiomPerformanceEngine.trimCloneMemory(context.applicationContext, cur.userId, level) }
+        }
+    }
+
+    fun setSessionFpsLimit(context: Context, instanceKey: String, fps: Int) {
+        val clamped = fps.coerceIn(5, 60)
+        val prefs = NexusPrefs(context)
+        val existing = prefs.loadInstanceSettings(instanceKey)
+        prefs.saveInstanceSettings(instanceKey, existing.copy(fpsLimit = clamped))
+        val cur = _sessions.value[instanceKey] ?: return
+        AxiomPerformanceEngine.applyFastFlagsForClone(cur.packageName, cur.userId, cur.lightMode, clamped, cur.headlessEnabled)
+        updateSession(cur.copy(fpsLimit = clamped))
     }
 
     private suspend fun applyCpuLimitShell(hostPkg: String, userId: Int, level: CpuLimitLevel) {

@@ -56,8 +56,22 @@ class NexusPrefs(context: Context) {
 
     var themePalette: ThemePalette
         get() = ThemePalette.entries.find { it.name == prefs.getString("theme_palette", null) }
-            ?: ThemePalette.MONOCHROME
+            ?: ThemePalette.AXIOM
         set(value) = prefs.edit().putString("theme_palette", value.name).apply()
+
+    var defaultLightMode: SessionLightMode
+        get() = SessionLightMode.entries.find { it.name == prefs.getString("default_light_mode", null) }
+            ?: SessionLightMode.LIGHT
+        set(value) = prefs.edit().putString("default_light_mode", value.name).apply()
+
+    var globalHeadlessEnabled: Boolean
+        get() = prefs.getBoolean("global_headless_enabled", false)
+        set(value) = prefs.edit().putBoolean("global_headless_enabled", value).apply()
+
+    var globalRamTrimLevel: RamTrimLevel
+        get() = RamTrimLevel.entries.find { it.name == prefs.getString("global_ram_trim", null) }
+            ?: RamTrimLevel.BALANCED
+        set(value) = prefs.edit().putString("global_ram_trim", value.name).apply()
 
     var performanceMode: Boolean
         get() = prefs.getBoolean("performance_mode", false)
@@ -112,15 +126,31 @@ class NexusPrefs(context: Context) {
         set(value) = prefs.edit().putInt("adb_port", value).apply()
 
     fun loadInstanceSettings(instanceKey: String): InstanceSettings {
-        val raw = prefs.getString("instance_settings_json", null) ?: return InstanceSettings()
+        val raw = prefs.getString("instance_settings_json", null)
+        val defaultSettings = InstanceSettings(
+            lightMode = defaultLightMode,
+            headlessEnabled = globalHeadlessEnabled,
+            ramTrimLevel = globalRamTrimLevel,
+            fpsLimit = defaultLightMode.defaultFps,
+            fastFlagsEnabled = defaultLightMode != SessionLightMode.DEFAULT
+        )
+        if (raw == null) return defaultSettings
         return runCatching {
-            val obj = JSONObject(raw).optJSONObject(instanceKey) ?: return InstanceSettings()
+            val obj = JSONObject(raw).optJSONObject(instanceKey) ?: return defaultSettings
             InstanceSettings(
                 cpuLimit = CpuLimitLevel.entries.find { it.name == obj.optString("cpuLimit") }
                     ?: CpuLimitLevel.OFF,
-                muteAudio = obj.optBoolean("muteAudio", false)
+                muteAudio = obj.optBoolean("muteAudio", false),
+                lightMode = SessionLightMode.entries.find { it.name == obj.optString("lightMode") }
+                    ?: defaultLightMode,
+                headlessEnabled = obj.optBoolean("headlessEnabled", globalHeadlessEnabled),
+                headlessDelaySec = obj.optInt("headlessDelaySec", 20).coerceIn(5, 180),
+                ramTrimLevel = RamTrimLevel.entries.find { it.name == obj.optString("ramTrimLevel") }
+                    ?: globalRamTrimLevel,
+                fpsLimit = obj.optInt("fpsLimit", defaultLightMode.defaultFps).coerceIn(5, 60),
+                fastFlagsEnabled = obj.optBoolean("fastFlagsEnabled", true)
             )
-        }.getOrDefault(InstanceSettings())
+        }.getOrDefault(defaultSettings)
     }
 
     fun saveInstanceSettings(instanceKey: String, settings: InstanceSettings) {
@@ -130,6 +160,12 @@ class NexusPrefs(context: Context) {
         root.put(instanceKey, JSONObject().apply {
             put("cpuLimit", settings.cpuLimit.name)
             put("muteAudio", settings.muteAudio)
+            put("lightMode", settings.lightMode.name)
+            put("headlessEnabled", settings.headlessEnabled)
+            put("headlessDelaySec", settings.headlessDelaySec)
+            put("ramTrimLevel", settings.ramTrimLevel.name)
+            put("fpsLimit", settings.fpsLimit)
+            put("fastFlagsEnabled", settings.fastFlagsEnabled)
         })
         prefs.edit().putString("instance_settings_json", root.toString()).apply()
     }
