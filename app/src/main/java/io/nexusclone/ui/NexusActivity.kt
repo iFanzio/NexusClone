@@ -178,8 +178,8 @@ class NexusActivity : ComponentActivity() {
                     }
                 }
                 val scope = rememberCoroutineScope()
-                // Clean 4-Section Architecture: 0=Sessions, 1=Library, 2=Accounts, 3=Settings
-                var selectedTab by remember { mutableIntStateOf(1) } // Start on Library when idle
+                // Clean Axiom Architecture: 0=Sessions (default!), 1=Library, 2=Accounts, 3=Settings, 4=Overview, 5=Presets
+                var selectedTab by remember { mutableIntStateOf(0) } // Land directly on Axiom Sessions!
                 var libraryInitialSubTab by remember { mutableIntStateOf(0) }
                 var libraryInitialCloneKey by remember { mutableStateOf<String?>(null) }
                 var settingsInitialSection by remember { mutableIntStateOf(-1) }

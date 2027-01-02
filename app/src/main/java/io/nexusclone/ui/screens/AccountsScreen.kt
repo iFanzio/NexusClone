@@ -58,6 +58,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import io.nexusclone.data.AccountHealthStatus
 import io.nexusclone.data.CloneInstance
 import io.nexusclone.data.CookieSessionEntry
+import io.nexusclone.ui.theme.AxiomPillChip
 import io.nexusclone.ui.theme.FishyBackground
 import io.nexusclone.ui.theme.FishyGhostPillButton
 import io.nexusclone.ui.theme.FishyPrimaryPillButton
@@ -65,7 +66,9 @@ import io.nexusclone.ui.theme.HudCard
 import io.nexusclone.ui.theme.HudColors
 import io.nexusclone.ui.theme.HudStatusPill
 import io.nexusclone.ui.theme.NexusCheckbox
+import io.nexusclone.ui.theme.NexusDashedSlotCard
 import io.nexusclone.ui.theme.NexusLoadingButton
+import io.nexusclone.ui.theme.NexusUnifiedPanel
 import io.nexusclone.ui.theme.nexusTextFieldColors
 import io.nexusclone.vault.CookieSessionManager
 import kotlinx.coroutines.delay

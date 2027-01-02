@@ -2,6 +2,14 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v5.0.0] - 2027-01-02
+
+### Complete 1:1 Axiom Full-App Rebuild (Every Single Screen!)
+- **Opens Straight onto Axiom `Sessions`:** App now opens directly onto the unified **Sessions** dashboard (`All | • Online | • Offline`, `Cards | Compact`, live previews, `Start All`, `Idle Screen`, and 1-tap `Manage session`).
+- **Complete 1:1 `Library` Rewrite:** Rebuilt from scratch with Axiom's exact **`Upload an APK`** dashed dropzone, **`Add an app from a link`** HTTPS downloader, **`Delta #1 Recommended`**, **`Update installed clones`**, plus clean **`Executor Files`** and **`Backups`** tabs.
+- **Complete 1:1 `Settings` Rewrite:** Rebuilt every single tab (**`Appearance` · `Engine` · `Automation` · `Controls` · `Webhooks` · `Privacy` · `Logs`**) inside unified hairline-divided matte panels (`NexusUnifiedPanel`) with 34dp tinted icon badges, Axiom's 2-column wireframe theme grid (all 7 themes), white-track pill toggles, and the new **`Privacy → Hide usernames`** toggle with live censored preview.
+- **Zero Old UI Left Behind:** Replaced every remaining chunky Material3 `FilterChip`, old `ToggleRow`, and separate stacked box across the entire app.
+
 ## [v4.1.0] - 2027-01-02
 
 ### Exact 1:1 Axiom Visual Polish & Full Feature Parity
