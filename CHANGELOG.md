@@ -2,6 +2,19 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v3.0.0] - 2027-01-02
+
+### Axiom-Inspired UI/UX Overhaul & Theme Engine Rebuild
+- **Replaced Fishy Slate with Axiom Neutral Design System:** Rebuilt the entire theme engine around crisp surface elevation layers (`canvas → surface → panel → raised → selected`), hairline borders, high-contrast primary CTAs (`OnPrimary` ink auto-adapts cleanly), and semantic metric colors (`Online` emerald, `CPU` sky, `Memory` amber, `Danger` crimson).
+- **3 Clean Modes & 6 Curated Palettes:** Choose **Obsidian** (default dark), **Paper** (crisp light), or **Pure Black** (OLED), paired with **Axiom (Monochrome)**, **Cobalt**, **Emerald**, **Amethyst**, **Crimson**, or **Amber**.
+- **100% Theme-Reactive Controls & System Bars:** Fixed search bars, text fields, chips, checkboxes, dialogs, and Android's status/navigation bars so every single control adapts cleanly the instant you switch themes.
+
+### New Axiom-Inspired Farming Features
+- **Idle Screen (OLED Battery / Burn-In Saver):** Tap the eye-off icon in the **Sessions** header to drop into a pure-black `#000000` idle monitor showing live online count, CPU/RAM, and uptime while clones keep farming (double-tap anywhere to wake).
+- **Performance Mode (Lighter Sessions):** 1-tap toggle in **Settings → Engine** that caps live previews to `2 FPS` to minimize CPU and battery usage during long multi-instance farming runs.
+- **Update All Clones:** 1-tap **Update All** button in **Library → Clones** to upgrade all cloned instances to your latest installed Roblox APK without wiping data, cookies, or scripts.
+- **Start After Reboot:** Optional toggle in **Settings → Automation** (`NexusBootReceiver`) to automatically relaunch NexusClone and start your clones after a device/cloud-phone reboot.
+
 ## [v2.2.4] - 2026-12-29
 
 ### Auto-Landscape, Independent Custom FPS & Auto-Clean Logcat

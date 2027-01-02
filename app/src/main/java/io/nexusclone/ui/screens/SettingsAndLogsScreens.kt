@@ -70,6 +70,7 @@ import io.nexusclone.ui.theme.FishyPrimaryPillButton
 import io.nexusclone.ui.theme.HudCard
 import io.nexusclone.ui.theme.HudColors
 import io.nexusclone.ui.theme.HudStatusPill
+import io.nexusclone.ui.theme.nexusTextFieldColors
 import io.nexusclone.ui.theme.resolveTokens
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -86,6 +87,8 @@ fun SettingsScreen(
     screenOrientation: ScreenOrientationMode,
     displayPreset: DisplayPreset,
     liveDisplayFps: Int,
+    performanceMode: Boolean,
+    startAfterReboot: Boolean,
     customDisplayConfig: CustomDisplayConfig,
     foregroundFallback: Boolean,
     hideRoot: Boolean,
@@ -107,6 +110,8 @@ fun SettingsScreen(
     onSelectOrientation: (ScreenOrientationMode) -> Unit,
     onSelectPreset: (DisplayPreset) -> Unit,
     onSaveLiveFps: (Int) -> Unit,
+    onTogglePerformanceMode: (Boolean) -> Unit,
+    onToggleStartAfterReboot: (Boolean) -> Unit,
     onSaveCustomDisplay: (CustomDisplayConfig) -> Unit,
     onToggleForegroundFallback: (Boolean) -> Unit,
     onToggleHideRoot: (Boolean) -> Unit,
@@ -245,6 +250,8 @@ fun SettingsScreen(
                         0 -> AutomationSettingsSection(
                             clones = clones,
                             initialConfig = recoveryConfig,
+                            startAfterReboot = startAfterReboot,
+                            onToggleStartAfterReboot = onToggleStartAfterReboot,
                             onSaveConfig = onSaveRecovery,
                             onJoinAllRunningNow = onJoinAllRunningNow
                         )
@@ -264,6 +271,7 @@ fun SettingsScreen(
                         3 -> EngineSettingsSection(
                             displayPreset = displayPreset,
                             liveDisplayFps = liveDisplayFps,
+                            performanceMode = performanceMode,
                             customDisplayConfig = customDisplayConfig,
                             foregroundFallback = foregroundFallback,
                             hideRoot = hideRoot,
@@ -272,6 +280,7 @@ fun SettingsScreen(
                             gmsEnabled = gmsEnabled,
                             onSelectPreset = onSelectPreset,
                             onSaveLiveFps = onSaveLiveFps,
+                            onTogglePerformanceMode = onTogglePerformanceMode,
                             onSaveCustomDisplay = onSaveCustomDisplay,
                             onToggleForegroundFallback = onToggleForegroundFallback,
                             onToggleHideRoot = onToggleHideRoot,
@@ -368,6 +377,8 @@ private fun SettingsListRow(
 private fun AutomationSettingsSection(
     clones: List<CloneInstance>,
     initialConfig: RecoveryConfig,
+    startAfterReboot: Boolean,
+    onToggleStartAfterReboot: (Boolean) -> Unit,
     onSaveConfig: (RecoveryConfig) -> Unit,
     onJoinAllRunningNow: () -> Unit
 ) {
@@ -381,12 +392,14 @@ private fun AutomationSettingsSection(
                     ToggleRow("Auto-Join on Launch", "Automatically joins your Place ID or Private Server when a clone boots", cfg.autoJoinOnLaunch) {
                         cfg = cfg.copy(autoJoinOnLaunch = it)
                     }
+                    ToggleRow("Start After Reboot", "Automatically opens NexusClone and starts clones after your device reboots", startAfterReboot, onToggleStartAfterReboot)
                     OutlinedTextField(
                         value = cfg.sharedFallbackTarget,
                         onValueChange = { cfg = cfg.copy(sharedFallbackTarget = it) },
                         label = { Text("Place ID, Game URL, or Private Server Link") },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = nexusTextFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -695,6 +708,7 @@ private fun AppearanceSection(
 private fun EngineSettingsSection(
     displayPreset: DisplayPreset,
     liveDisplayFps: Int,
+    performanceMode: Boolean,
     customDisplayConfig: CustomDisplayConfig,
     foregroundFallback: Boolean,
     hideRoot: Boolean,
@@ -703,6 +717,7 @@ private fun EngineSettingsSection(
     gmsEnabled: Boolean,
     onSelectPreset: (DisplayPreset) -> Unit,
     onSaveLiveFps: (Int) -> Unit,
+    onTogglePerformanceMode: (Boolean) -> Unit,
     onSaveCustomDisplay: (CustomDisplayConfig) -> Unit,
     onToggleForegroundFallback: (Boolean) -> Unit,
     onToggleHideRoot: (Boolean) -> Unit,
@@ -847,6 +862,7 @@ private fun EngineSettingsSection(
             HudCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Virtual Engine", color = HudColors.HeadingInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    ToggleRow("Performance Mode (Lighter Sessions)", "Caps live previews to 2 FPS while farming to minimize CPU & battery load", performanceMode, onTogglePerformanceMode)
                     ToggleRow("Google Play Services Bridge", "Optional GMS bridge (notifications are suppressed automatically)", gmsEnabled, onToggleGms)
                     ToggleRow("Open without Live preview", "Foreground fallback when secondary displays are unsupported", foregroundFallback, onToggleForegroundFallback)
                     ToggleRow("Hide Root inside Clones", "Mask su/Magisk traces from virtualized apps", hideRoot, onToggleHideRoot)

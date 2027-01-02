@@ -53,8 +53,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -136,6 +138,16 @@ class NexusActivity : ComponentActivity() {
             var screenOrientation by remember { mutableStateOf(prefs.screenOrientationMode) }
 
             NexusTheme(mode = themeMode, palette = themePalette) {
+                val activeTokens = HudColors.tokens
+                LaunchedEffect(activeTokens.bgTop, activeTokens.navBg, activeTokens.isDark) {
+                    runCatching {
+                        window.statusBarColor = activeTokens.bgTop.toArgb()
+                        window.navigationBarColor = activeTokens.navBg.toArgb()
+                        val controller = WindowCompat.getInsetsController(window, window.decorView)
+                        controller.isAppearanceLightStatusBars = !activeTokens.isDark
+                        controller.isAppearanceLightNavigationBars = !activeTokens.isDark
+                    }
+                }
                 val scope = rememberCoroutineScope()
                 // Clean 4-Section Architecture: 0=Sessions, 1=Library, 2=Accounts, 3=Settings
                 var selectedTab by remember { mutableIntStateOf(1) } // Start on Library when idle
@@ -153,6 +165,8 @@ class NexusActivity : ComponentActivity() {
 
                 var displayPreset by remember { mutableStateOf(prefs.defaultDisplayPreset) }
                 var liveDisplayFps by remember { mutableStateOf(prefs.liveDisplayFps) }
+                var performanceMode by remember { mutableStateOf(prefs.performanceMode) }
+                var startAfterReboot by remember { mutableStateOf(prefs.startAfterReboot) }
                 var customDisplayConfig by remember { mutableStateOf(prefs.customDisplayConfig) }
                 var liveViewDetailed by remember { mutableStateOf(prefs.liveViewDetailed) }
                 var foregroundFallback by remember { mutableStateOf(prefs.preferForegroundFallback) }
@@ -195,6 +209,14 @@ class NexusActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     refreshAll()
                     if (liveSessions.isNotEmpty()) selectedTab = 0
+                    if (intent?.getBooleanExtra("extra_auto_start_all", false) == true) {
+                        delay(1800L)
+                        val latestClones = CloneEngineManager.getClonedInstances(this@NexusActivity)
+                        if (latestClones.isNotEmpty()) {
+                            selectedTab = 0
+                            LiveDisplayManager.startAllStaggered(this@NexusActivity, latestClones)
+                        }
+                    }
                 }
 
                 LaunchedEffect(Unit) {
@@ -283,6 +305,21 @@ class NexusActivity : ComponentActivity() {
                                         }
                                     }
                                     apkPickerLauncher.launch(arrayOf("application/vnd.android.package-archive", "*/*"))
+                                },
+                                onUpdateAllClones = {
+                                    scope.launch {
+                                        val pkgs = clones.map { it.packageName }.distinct()
+                                        if (pkgs.isEmpty()) return@launch
+                                        isBusy = true
+                                        toast("Updating ${clones.size} clone(s) in-place...")
+                                        var updatedPkgs = 0
+                                        for (pkg in pkgs) {
+                                            val res = CloneEngineManager.cloneInstalledApp(pkg, coverExisting = true)
+                                            if (res.isSuccess) updatedPkgs++
+                                        }
+                                        toast("Updated $updatedPkgs app group(s) without wiping data")
+                                        refreshAll()
+                                    }
                                 },
                                 onStartLive = { inst ->
                                     scope.launch {
@@ -406,6 +443,8 @@ class NexusActivity : ComponentActivity() {
                                 screenOrientation = screenOrientation,
                                 displayPreset = displayPreset,
                                 liveDisplayFps = liveDisplayFps,
+                                performanceMode = performanceMode,
+                                startAfterReboot = startAfterReboot,
                                 customDisplayConfig = customDisplayConfig,
                                 foregroundFallback = foregroundFallback,
                                 hideRoot = hideRoot,
@@ -461,6 +500,16 @@ class NexusActivity : ComponentActivity() {
                                     liveDisplayFps = clamped
                                     prefs.liveDisplayFps = clamped
                                     toast("Live Preview FPS set to $clamped FPS")
+                                },
+                                onTogglePerformanceMode = { enabled ->
+                                    performanceMode = enabled
+                                    prefs.performanceMode = enabled
+                                    toast(if (enabled) "Performance Mode ON (2 FPS lightweight previews)" else "Performance Mode OFF")
+                                },
+                                onToggleStartAfterReboot = { enabled ->
+                                    startAfterReboot = enabled
+                                    prefs.startAfterReboot = enabled
+                                    toast(if (enabled) "Auto-start after reboot enabled" else "Auto-start after reboot disabled")
                                 },
                                 onSaveCustomDisplay = { c ->
                                     customDisplayConfig = c

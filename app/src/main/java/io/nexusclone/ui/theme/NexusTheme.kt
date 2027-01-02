@@ -15,19 +15,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,6 +40,10 @@ import androidx.compose.ui.unit.sp
 import io.nexusclone.data.ThemeMode
 import io.nexusclone.data.ThemePalette
 
+/**
+ * Axiom-inspired ultra-crisp neutral design system with strict surface elevation hierarchy:
+ * canvas -> surface -> panel (cards) -> raised (inputs/secondary controls) -> selected.
+ */
 data class NexusColorTokens(
     val isDark: Boolean,
     val bgTop: Color,
@@ -43,11 +52,15 @@ data class NexusColorTokens(
     val cardTop: Color,
     val cardBottom: Color,
     val cardBorder: Color,
+    val strongBorder: Color,
+    val inputBg: Color,
+    val selectedBg: Color,
     val artTop: Color,
     val artBottom: Color,
     val btnTop: Color,
     val btnMid: Color,
     val btnBottom: Color,
+    val onPrimary: Color,
     val ghostBg: Color,
     val ghostText: Color,
     val ghostBorder: Color,
@@ -59,130 +72,164 @@ data class NexusColorTokens(
     val textMuted: Color,
     val textSubtle: Color,
     val accentPrimary: Color,
-    val accentSecondary: Color
+    val accentSecondary: Color,
+    val metricOnline: Color,
+    val metricAccounts: Color,
+    val metricHolding: Color,
+    val metricStopped: Color,
+    val danger: Color
 )
 
 fun resolveTokens(mode: ThemeMode, palette: ThemePalette): NexusColorTokens {
-    val accent = when (palette) {
-        ThemePalette.FISHY_SLATE -> Triple(Color(0xFF2A3A55), Color(0xFF16233A), Color(0xFF4F5775))
-        ThemePalette.MIDNIGHT_INDIGO -> Triple(Color(0xFF5B6BFF), Color(0xFF3E4CE0), Color(0xFF7B8CFF))
-        ThemePalette.CATPPUCCIN -> Triple(Color(0xFF9B72F2), Color(0xFF7B52D3), Color(0xFFCBA6F7))
-        ThemePalette.EMERALD_FROST -> Triple(Color(0xFF1E8E5A), Color(0xFF136842), Color(0xFF3BA55D))
-        ThemePalette.CRIMSON_OBSIDIAN -> Triple(Color(0xFFD62849), Color(0xFF9E1734), Color(0xFFFB7185))
+    val isLight = mode == ThemeMode.LIGHT
+
+    // Primary button fill, hover/secondary, and guaranteed high-contrast foreground text
+    val (primaryFill, primarySecondary, onPrimaryColor) = when (palette) {
+        ThemePalette.MONOCHROME -> if (isLight) {
+            Triple(Color(0xFF171717), Color(0xFF343434), Color(0xFFFFFFFF))
+        } else {
+            Triple(Color(0xFFF5F5F5), Color(0xFFDEDEDE), Color(0xFF151515))
+        }
+        ThemePalette.COBALT -> if (isLight) {
+            Triple(Color(0xFF2563EB), Color(0xFF1D4ED8), Color(0xFFFFFFFF))
+        } else {
+            Triple(Color(0xFF3B82F6), Color(0xFF2563EB), Color(0xFFFFFFFF))
+        }
+        ThemePalette.EMERALD -> if (isLight) {
+            Triple(Color(0xFF059669), Color(0xFF047857), Color(0xFFFFFFFF))
+        } else {
+            Triple(Color(0xFF10B981), Color(0xFF059669), Color(0xFF052014))
+        }
+        ThemePalette.AMETHYST -> if (isLight) {
+            Triple(Color(0xFF7C3AED), Color(0xFF6D28D9), Color(0xFFFFFFFF))
+        } else {
+            Triple(Color(0xFF8B5CF6), Color(0xFF7C3AED), Color(0xFFFFFFFF))
+        }
+        ThemePalette.CRIMSON -> if (isLight) {
+            Triple(Color(0xFFDC2626), Color(0xFFB91C1C), Color(0xFFFFFFFF))
+        } else {
+            Triple(Color(0xFFE11D48), Color(0xFFBE123C), Color(0xFFFFFFFF))
+        }
+        ThemePalette.AMBER -> if (isLight) {
+            Triple(Color(0xFFD97706), Color(0xFFB45309), Color(0xFFFFFFFF))
+        } else {
+            Triple(Color(0xFFF59E0B), Color(0xFFD97706), Color(0xFF171204))
+        }
     }
 
     return when (mode) {
         ThemeMode.LIGHT -> NexusColorTokens(
             isDark = false,
-            bgTop = when (palette) {
-                ThemePalette.FISHY_SLATE -> Color(0xFFC3CAD5)
-                ThemePalette.MIDNIGHT_INDIGO -> Color(0xFFC6CCE4)
-                ThemePalette.CATPPUCCIN -> Color(0xFFD5CDE6)
-                ThemePalette.EMERALD_FROST -> Color(0xFFC1D4CE)
-                ThemePalette.CRIMSON_OBSIDIAN -> Color(0xFFDCC9CE)
-            },
-            bgMid = when (palette) {
-                ThemePalette.FISHY_SLATE -> Color(0xFFB3BCCA)
-                ThemePalette.MIDNIGHT_INDIGO -> Color(0xFFB4BCD8)
-                ThemePalette.CATPPUCCIN -> Color(0xFFC5BBD9)
-                ThemePalette.EMERALD_FROST -> Color(0xFFAEC6BF)
-                ThemePalette.CRIMSON_OBSIDIAN -> Color(0xFFCEB7BE)
-            },
-            bgBottom = when (palette) {
-                ThemePalette.FISHY_SLATE -> Color(0xFF96A1B4)
-                ThemePalette.MIDNIGHT_INDIGO -> Color(0xFF98A3C7)
-                ThemePalette.CATPPUCCIN -> Color(0xFFA89CC4)
-                ThemePalette.EMERALD_FROST -> Color(0xFF8FAEA4)
-                ThemePalette.CRIMSON_OBSIDIAN -> Color(0xFFB59AA3)
-            },
-            cardTop = Color(0xCCE2E6EC),
-            cardBottom = Color(0x9ED6DBE3),
-            cardBorder = Color(0x2223253A),
-            artTop = accent.first,
-            artBottom = accent.second,
-            btnTop = accent.first,
-            btnMid = accent.second,
-            btnBottom = Color(0xFF0D1626),
-            ghostBg = Color(0x9CE4E8EE),
-            ghostText = Color(0xFF1B2A40),
-            ghostBorder = Color(0x1F0F1B2D),
-            navBg = Color(0xE8E2E6EC),
-            navPillActive = Color(0xF5FFFFFF),
-            dialogBg = Color(0xFFF0F3F7),
-            textPrimary = Color(0xFF0F1B2D),
-            headingInk = Color(0xFF23253A),
-            textMuted = Color(0xFF3C4361),
-            textSubtle = Color(0xFF6B7392),
-            accentPrimary = accent.first,
-            accentSecondary = accent.third
+            bgTop = Color(0xFFF6F6F6),
+            bgMid = Color(0xFFF6F6F6),
+            bgBottom = Color(0xFFF2F2F2),
+            cardTop = Color(0xFFFFFFFF),
+            cardBottom = Color(0xFFFBFBFB),
+            cardBorder = Color(0xFFDCDCDC),
+            strongBorder = Color(0xFFC4C4C4),
+            inputBg = Color(0xFFFFFFFF),
+            selectedBg = Color(0xFFE5E5E5),
+            artTop = primaryFill,
+            artBottom = primarySecondary,
+            btnTop = primaryFill,
+            btnMid = primaryFill,
+            btnBottom = primarySecondary,
+            onPrimary = onPrimaryColor,
+            ghostBg = Color(0xFFFFFFFF),
+            ghostText = Color(0xFF171717),
+            ghostBorder = Color(0xFFC4C4C4),
+            navBg = Color(0xFFFBFBFB),
+            navPillActive = Color(0xFFE8E8E8),
+            dialogBg = Color(0xFFFFFFFF),
+            textPrimary = Color(0xFF171717),
+            headingInk = Color(0xFF111111),
+            textMuted = Color(0xFF525252),
+            textSubtle = Color(0xFF737373),
+            accentPrimary = primaryFill,
+            accentSecondary = primarySecondary,
+            metricOnline = Color(0xFF076D4A),
+            metricAccounts = Color(0xFF236199),
+            metricHolding = Color(0xFF7A5900),
+            metricStopped = Color(0xFF944B1C),
+            danger = Color(0xFFB3372F)
         )
 
         ThemeMode.DARK -> NexusColorTokens(
             isDark = true,
-            bgTop = when (palette) {
-                ThemePalette.CATPPUCCIN -> Color(0xFF1E1E2E)
-                ThemePalette.MIDNIGHT_INDIGO -> Color(0xFF131729)
-                else -> Color(0xFF141824)
-            },
-            bgMid = when (palette) {
-                ThemePalette.CATPPUCCIN -> Color(0xFF181825)
-                ThemePalette.MIDNIGHT_INDIGO -> Color(0xFF0E1220)
-                else -> Color(0xFF0F131D)
-            },
-            bgBottom = Color(0xFF0A0D14),
-            cardTop = Color(0xCC1E2436),
-            cardBottom = Color(0xB3161B29),
-            cardBorder = Color(0x33FFFFFF),
-            artTop = accent.first,
-            artBottom = accent.second,
-            btnTop = accent.first,
-            btnMid = accent.second,
-            btnBottom = accent.second,
-            ghostBg = Color(0x33FFFFFF),
-            ghostText = Color(0xFFE2E8F0),
-            ghostBorder = Color(0x26FFFFFF),
-            navBg = Color(0xEB1A2030),
-            navPillActive = accent.first.copy(alpha = 0.28f),
-            dialogBg = Color(0xFF191F2E),
-            textPrimary = Color(0xFFF1F5F9),
-            headingInk = Color(0xFFF8FAFC),
-            textMuted = Color(0xFFB4BED2),
-            textSubtle = Color(0xFF8A96B0),
-            accentPrimary = accent.third,
-            accentSecondary = accent.first
+            bgTop = Color(0xFF0A0A0A),
+            bgMid = Color(0xFF0A0A0A),
+            bgBottom = Color(0xFF0D0D0D),
+            cardTop = Color(0xFF151515),
+            cardBottom = Color(0xFF111111),
+            cardBorder = Color(0xFF292929),
+            strongBorder = Color(0xFF393939),
+            inputBg = Color(0xFF1C1C1C),
+            selectedBg = Color(0xFF262626),
+            artTop = primaryFill,
+            artBottom = primarySecondary,
+            btnTop = primaryFill,
+            btnMid = primaryFill,
+            btnBottom = primarySecondary,
+            onPrimary = onPrimaryColor,
+            ghostBg = Color(0xFF1C1C1C),
+            ghostText = Color(0xFFF5F5F5),
+            ghostBorder = Color(0xFF393939),
+            navBg = Color(0xFF101010),
+            navPillActive = Color(0xFF242424),
+            dialogBg = Color(0xFF151515),
+            textPrimary = Color(0xFFF5F5F5),
+            headingInk = Color(0xFFFFFFFF),
+            textMuted = Color(0xFFA7A7A7),
+            textSubtle = Color(0xFF7A7A7A),
+            accentPrimary = primaryFill,
+            accentSecondary = primarySecondary,
+            metricOnline = Color(0xFF58D7A1),
+            metricAccounts = Color(0xFF75BAF5),
+            metricHolding = Color(0xFFE6CA75),
+            metricStopped = Color(0xFFF0AB77),
+            danger = Color(0xFFC9453D)
         )
 
         ThemeMode.OLED -> NexusColorTokens(
             isDark = true,
             bgTop = Color(0xFF000000),
             bgMid = Color(0xFF000000),
-            bgBottom = Color(0xFF050608),
-            cardTop = Color(0xFF12141C),
-            cardBottom = Color(0xFF0C0E14),
-            cardBorder = Color(0x28FFFFFF),
-            artTop = accent.first,
-            artBottom = accent.second,
-            btnTop = accent.first,
-            btnMid = accent.second,
-            btnBottom = accent.second,
-            ghostBg = Color(0x1FFFFFFF),
-            ghostText = Color(0xFFE2E8F0),
-            ghostBorder = Color(0x22FFFFFF),
-            navBg = Color(0xF0101218),
-            navPillActive = accent.first.copy(alpha = 0.30f),
-            dialogBg = Color(0xFF11131A),
-            textPrimary = Color(0xFFF8FAFC),
+            bgBottom = Color(0xFF000000),
+            cardTop = Color(0xFF0E0E0E),
+            cardBottom = Color(0xFF0A0A0A),
+            cardBorder = Color(0xFF242424),
+            strongBorder = Color(0xFF363636),
+            inputBg = Color(0xFF161616),
+            selectedBg = Color(0xFF222222),
+            artTop = primaryFill,
+            artBottom = primarySecondary,
+            btnTop = primaryFill,
+            btnMid = primaryFill,
+            btnBottom = primarySecondary,
+            onPrimary = onPrimaryColor,
+            ghostBg = Color(0xFF141414),
+            ghostText = Color(0xFFF5F5F5),
+            ghostBorder = Color(0xFF303030),
+            navBg = Color(0xFF080808),
+            navPillActive = Color(0xFF1F1F1F),
+            dialogBg = Color(0xFF101010),
+            textPrimary = Color(0xFFF5F5F5),
             headingInk = Color(0xFFFFFFFF),
-            textMuted = Color(0xFFA8B3C7),
-            textSubtle = Color(0xFF7B879E),
-            accentPrimary = accent.third,
-            accentSecondary = accent.first
+            textMuted = Color(0xFFA3A3A3),
+            textSubtle = Color(0xFF737373),
+            accentPrimary = primaryFill,
+            accentSecondary = primarySecondary,
+            metricOnline = Color(0xFF58D7A1),
+            metricAccounts = Color(0xFF75BAF5),
+            metricHolding = Color(0xFFE6CA75),
+            metricStopped = Color(0xFFF0AB77),
+            danger = Color(0xFFC9453D)
         )
     }
 }
 
 object HudColors {
-    var tokens by mutableStateOf(resolveTokens(ThemeMode.LIGHT, ThemePalette.FISHY_SLATE))
+    var tokens by mutableStateOf(resolveTokens(ThemeMode.DARK, ThemePalette.MONOCHROME))
 
     val BgTop: Color get() = tokens.bgTop
     val BgMid: Color get() = tokens.bgMid
@@ -191,13 +238,15 @@ object HudColors {
     val CardTop: Color get() = tokens.cardTop
     val CardBottom: Color get() = tokens.cardBottom
     val SurfaceCard: Color get() = tokens.cardTop
-    val SurfaceElevated: Color get() = tokens.ghostBg
+    val SurfaceElevated: Color get() = tokens.inputBg
     val BorderSubtle: Color get() = tokens.cardBorder
+    val BorderStrong: Color get() = tokens.strongBorder
     val ArtTop: Color get() = tokens.artTop
     val ArtBottom: Color get() = tokens.artBottom
     val BtnPrimaryTop: Color get() = tokens.btnTop
     val BtnPrimaryMid: Color get() = tokens.btnMid
     val BtnPrimaryBottom: Color get() = tokens.btnBottom
+    val OnPrimary: Color get() = tokens.onPrimary
     val DialogBg: Color get() = tokens.dialogBg
     val NavBg: Color get() = tokens.navBg
     val NavPillActive: Color get() = tokens.navPillActive
@@ -205,18 +254,57 @@ object HudColors {
     val HeadingInk: Color get() = tokens.headingInk
     val TextMuted: Color get() = tokens.textMuted
     val TextSubtle: Color get() = tokens.textSubtle
-    val Cyan: Color get() = tokens.accentPrimary
-    val Violet: Color get() = tokens.accentSecondary
-    val Emerald = Color(0xFF3BA55D)
-    val Amber = Color(0xFFC9852C)
-    val Crimson = Color(0xFFD93848)
-    val DotIdle = Color(0xFF6B7593)
+    val Cyan: Color get() = tokens.metricAccounts
+    val Violet: Color get() = tokens.accentPrimary
+    val Emerald: Color get() = tokens.metricOnline
+    val Amber: Color get() = tokens.metricHolding
+    val Peach: Color get() = tokens.metricStopped
+    val Crimson: Color get() = tokens.danger
+    val DotIdle: Color get() = tokens.textSubtle
+}
+
+@Composable
+fun nexusTextFieldColors(): TextFieldColors {
+    val t = HudColors.tokens
+    return OutlinedTextFieldDefaults.colors(
+        focusedTextColor = t.textPrimary,
+        unfocusedTextColor = t.textPrimary,
+        disabledTextColor = t.textSubtle,
+        cursorColor = t.accentPrimary,
+        focusedContainerColor = t.inputBg,
+        unfocusedContainerColor = t.inputBg,
+        disabledContainerColor = t.cardBottom,
+        focusedBorderColor = t.accentPrimary,
+        unfocusedBorderColor = t.strongBorder,
+        disabledBorderColor = t.cardBorder,
+        focusedLabelColor = t.textPrimary,
+        unfocusedLabelColor = t.textMuted,
+        focusedPlaceholderColor = t.textSubtle,
+        unfocusedPlaceholderColor = t.textSubtle,
+        focusedLeadingIconColor = t.textPrimary,
+        unfocusedLeadingIconColor = t.textMuted,
+        focusedTrailingIconColor = t.textPrimary,
+        unfocusedTrailingIconColor = t.textMuted
+    )
+}
+
+@Composable
+fun nexusChipColors(): SelectableChipColors {
+    val t = HudColors.tokens
+    return FilterChipDefaults.filterChipColors(
+        containerColor = t.inputBg,
+        labelColor = t.textMuted,
+        iconColor = t.textMuted,
+        selectedContainerColor = t.selectedBg,
+        selectedLabelColor = t.headingInk,
+        selectedLeadingIconColor = t.headingInk
+    )
 }
 
 @Composable
 fun NexusTheme(
-    mode: ThemeMode = ThemeMode.LIGHT,
-    palette: ThemePalette = ThemePalette.FISHY_SLATE,
+    mode: ThemeMode = ThemeMode.DARK,
+    palette: ThemePalette = ThemePalette.MONOCHROME,
     content: @Composable () -> Unit
 ) {
     val t = resolveTokens(mode, palette)
@@ -225,34 +313,58 @@ fun NexusTheme(
     val scheme = if (t.isDark) {
         darkColorScheme(
             primary = t.accentPrimary,
-            onPrimary = Color.White,
+            onPrimary = t.onPrimary,
+            primaryContainer = t.selectedBg,
+            onPrimaryContainer = t.headingInk,
             secondary = t.accentSecondary,
-            onSecondary = Color.White,
-            tertiary = HudColors.Emerald,
+            onSecondary = t.onPrimary,
+            secondaryContainer = t.selectedBg,
+            onSecondaryContainer = t.headingInk,
+            tertiary = t.metricOnline,
+            onTertiary = Color.Black,
             background = t.bgMid,
             onBackground = t.textPrimary,
             surface = t.cardTop,
             onSurface = t.textPrimary,
-            surfaceVariant = t.cardBottom,
+            surfaceVariant = t.inputBg,
             onSurfaceVariant = t.textMuted,
-            outline = t.cardBorder,
-            error = HudColors.Crimson
+            surfaceContainerLowest = t.bgTop,
+            surfaceContainerLow = t.cardBottom,
+            surfaceContainer = t.cardTop,
+            surfaceContainerHigh = t.inputBg,
+            surfaceContainerHighest = t.selectedBg,
+            outline = t.strongBorder,
+            outlineVariant = t.cardBorder,
+            error = t.danger,
+            onError = Color.White
         )
     } else {
         lightColorScheme(
             primary = t.accentPrimary,
-            onPrimary = Color.White,
+            onPrimary = t.onPrimary,
+            primaryContainer = t.selectedBg,
+            onPrimaryContainer = t.headingInk,
             secondary = t.accentSecondary,
-            onSecondary = Color.White,
-            tertiary = HudColors.Emerald,
+            onSecondary = t.onPrimary,
+            secondaryContainer = t.selectedBg,
+            onSecondaryContainer = t.headingInk,
+            tertiary = t.metricOnline,
+            onTertiary = Color.White,
             background = t.bgMid,
             onBackground = t.textPrimary,
             surface = t.cardTop,
             onSurface = t.textPrimary,
-            surfaceVariant = t.cardBottom,
+            surfaceVariant = t.inputBg,
             onSurfaceVariant = t.textMuted,
-            outline = t.cardBorder,
-            error = HudColors.Crimson
+            surfaceContainerLowest = t.cardTop,
+            surfaceContainerLow = t.cardBottom,
+            surfaceContainer = t.cardTop,
+            surfaceContainerHigh = t.inputBg,
+            surfaceContainerHighest = t.selectedBg,
+            outline = t.strongBorder,
+            outlineVariant = t.cardBorder,
+            error = t.danger,
+            onError = Color.White
         )
     }
 
@@ -267,11 +379,7 @@ fun FishyBackground(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(HudColors.BgTop, HudColors.BgMid, HudColors.BgBottom)
-                )
-            ),
+            .background(HudColors.BgMid),
         content = content
     )
 }
@@ -282,15 +390,11 @@ fun HudCard(
     accentColor: Color = HudColors.BorderSubtle,
     content: @Composable () -> Unit
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(HudColors.CardTop, HudColors.CardBottom)
-                )
-            )
+            .background(HudColors.CardTop)
             .border(
                 width = 1.dp,
                 color = if (accentColor == HudColors.BorderSubtle) HudColors.BorderSubtle else accentColor.copy(alpha = 0.55f),
@@ -310,39 +414,35 @@ fun FishyPrimaryPillButton(
     leadingIcon: (@Composable () -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(10.dp)
+    val fg = if (enabled) HudColors.OnPrimary else HudColors.TextMuted
+    val bg = if (enabled) HudColors.BtnPrimaryMid else HudColors.tokens.selectedBg
     Box(
         modifier = modifier
             .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    colors = if (enabled) {
-                        listOf(HudColors.BtnPrimaryTop, HudColors.BtnPrimaryMid, HudColors.BtnPrimaryBottom)
-                    } else {
-                        listOf(HudColors.DotIdle, HudColors.DotIdle)
-                    }
-                )
-            )
-            .border(1.dp, Color(0x30FFFFFF), shape)
+            .background(bg)
+            .border(1.dp, if (enabled) HudColors.BtnPrimaryMid else HudColors.BorderSubtle, shape)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            if (leadingIcon != null) {
-                leadingIcon()
-                Spacer(Modifier.width(6.dp))
+        CompositionLocalProvider(LocalContentColor provides fg) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (leadingIcon != null) {
+                    leadingIcon()
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    text = text,
+                    color = fg,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
-            Text(
-                text = text,
-                color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false
-            )
         }
     }
 }
@@ -363,23 +463,25 @@ fun FishyGhostPillButton(
         color = HudColors.tokens.ghostBg,
         border = BorderStroke(1.dp, HudColors.tokens.ghostBorder)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            if (leadingIcon != null) {
-                leadingIcon()
-                Spacer(Modifier.width(6.dp))
+        CompositionLocalProvider(LocalContentColor provides textColor) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (leadingIcon != null) {
+                    leadingIcon()
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    text = text,
+                    color = textColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
-            Text(
-                text = text,
-                color = textColor,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false
-            )
         }
     }
 }

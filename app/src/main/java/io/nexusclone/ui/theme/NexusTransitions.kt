@@ -110,7 +110,7 @@ fun NexusSlidingTabs(
                 tabs.forEachIndexed { idx, label ->
                     val isSelected = idx == safeIndex
                     val textColor by animateColorAsState(
-                        targetValue = if (isSelected) Color.White else HudColors.TextMuted,
+                        targetValue = if (isSelected) HudColors.OnPrimary else HudColors.TextMuted,
                         animationSpec = tween(160),
                         label = "tab_text_color"
                     )
@@ -218,6 +218,7 @@ fun NexusCheckbox(
         contentAlignment = Alignment.Center
     ) {
         if (checkProgress > 0.02f) {
+            val strokeColor = HudColors.OnPrimary
             Canvas(modifier = Modifier.size(13.dp)) {
                 val p1 = Offset(size.width * 0.14f, size.height * 0.54f)
                 val p2 = Offset(size.width * 0.42f, size.height * 0.82f)
@@ -229,14 +230,14 @@ fun NexusCheckbox(
                         p1.x + (p2.x - p1.x) * seg1,
                         p1.y + (p2.y - p1.y) * seg1
                     )
-                    drawLine(Color.White, p1, mid, strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                    drawLine(strokeColor, p1, mid, strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
                 }
                 if (seg2 > 0f) {
                     val end = Offset(
                         p2.x + (p3.x - p2.x) * seg2,
                         p2.y + (p3.y - p2.y) * seg2
                     )
-                    drawLine(Color.White, p2, end, strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                    drawLine(strokeColor, p2, end, strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
                 }
             }
         }
@@ -254,17 +255,14 @@ fun NexusLoadingButton(
     leadingIcon: (@Composable () -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(10.dp)
+    val fg = HudColors.OnPrimary
     Box(
         modifier = modifier
             .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(HudColors.BtnPrimaryTop, HudColors.BtnPrimaryMid, HudColors.BtnPrimaryBottom)
-                )
-            )
-            .border(1.dp, Color(0x30FFFFFF), shape)
+            .background(HudColors.BtnPrimaryMid)
+            .border(1.dp, HudColors.BtnPrimaryMid, shape)
             .clickable(enabled = !isLoading, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
         AnimatedContent(
@@ -278,18 +276,18 @@ fun NexusLoadingButton(
             ) {
                 if (loading) {
                     CircularProgressIndicator(
-                        color = Color.White,
+                        color = fg,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(Modifier.width(7.dp))
-                    Text(loadingText, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(loadingText, color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 } else {
                     if (leadingIcon != null) {
                         leadingIcon()
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text(text, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(text, color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
         }

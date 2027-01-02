@@ -85,6 +85,7 @@ import io.nexusclone.ui.theme.HudColors
 import io.nexusclone.ui.theme.HudStatusPill
 import io.nexusclone.ui.theme.NexusFocusRing
 import io.nexusclone.ui.theme.NexusSlidingTabs
+import io.nexusclone.ui.theme.nexusTextFieldColors
 import io.nexusclone.vault.CloneFileItem
 import io.nexusclone.vault.CloneFileManager
 import java.io.File
@@ -103,6 +104,7 @@ fun LibraryScreen(
     initialCloneKey: String? = null,
     onBulkCloneHostApp: (HostAppItem, Int) -> Unit,
     onInstallApkBulk: (Int) -> Unit,
+    onUpdateAllClones: () -> Unit,
     onStartLive: (CloneInstance) -> Unit,
     onLaunchForeground: (CloneInstance) -> Unit,
     onStopClone: (CloneInstance) -> Unit,
@@ -189,6 +191,7 @@ fun LibraryScreen(
                                 leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(16.dp)) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(10.dp),
+                                colors = nexusTextFieldColors(),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .onFocusChanged { searchFocused = it.isFocused }
@@ -208,6 +211,26 @@ fun LibraryScreen(
                                 else showApkCountDialog = true
                             }
                         )
+                    }
+
+                    if (clones.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "${clones.size} instance(s) installed",
+                                color = HudColors.TextMuted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            FishyGhostPillButton(
+                                text = "Update All",
+                                onClick = onUpdateAllClones
+                            )
+                        }
                     }
 
                     Spacer(Modifier.height(10.dp))

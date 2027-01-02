@@ -102,6 +102,7 @@ import io.nexusclone.ui.theme.HudStatusPill
 import io.nexusclone.ui.theme.NexusLoadingButton
 import io.nexusclone.ui.theme.NexusSlidingTabs
 import io.nexusclone.ui.theme.NexusToggle
+import io.nexusclone.ui.theme.nexusTextFieldColors
 import java.util.Locale
 
 @Composable
@@ -126,6 +127,7 @@ fun SessionsScreen(
     var fullScreenKey by remember { mutableStateOf<String?>(null) }
     var focusedKey by remember { mutableStateOf<String?>(null) }
     var confirmAction by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    var idleScreenActive by remember { mutableStateOf(false) }
 
     val sessionList = remember(sessions) { sessions.values.toList() }
     val activeFocused = remember(sessionList, focusedKey) {
@@ -133,8 +135,54 @@ fun SessionsScreen(
     }
 
     val fullSession = fullScreenKey?.let { sessions[it] }
-    LaunchedEffect(fullSession != null) {
-        onFullScreenChanged(fullSession != null)
+    LaunchedEffect(fullSession != null || idleScreenActive) {
+        onFullScreenChanged(fullSession != null || idleScreenActive)
+    }
+    if (idleScreenActive) {
+        // Axiom-style pure-black OLED Idle Screen (0% GPU burn, double-tap to wake)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = { idleScreenActive = false }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(32.dp)
+            ) {
+                Text(
+                    "IDLE SCREEN",
+                    color = Color(0xFF555555),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 2.sp
+                )
+                Text(
+                    "${sessions.size} online",
+                    color = Color(0xFF58D7A1),
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "CPU ${telemetry.cpuPercent}%  ·  RAM ${telemetry.ramPercent}%  ·  Up ${SystemTelemetry.formatDuration(telemetry.uptimeMs)}",
+                    color = Color(0xFF7A7A7A),
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    "Double-tap anywhere to wake",
+                    color = Color(0xFF444444),
+                    fontSize = 11.sp
+                )
+            }
+        }
+        return
     }
     if (fullSession != null) {
         FullScreenLiveViewer(
@@ -183,7 +231,17 @@ fun SessionsScreen(
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = HudColors.tokens.ghostBg,
-                        border = BorderStroke(1.dp, HudColors.tokens.cardBorder),
+                        border = BorderStroke(1.dp, HudColors.tokens.ghostBorder),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        IconButton(onClick = { idleScreenActive = true }) {
+                            Icon(Icons.Default.VisibilityOff, "Idle Screen", tint = HudColors.tokens.ghostText, modifier = Modifier.size(17.dp))
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = HudColors.tokens.ghostBg,
+                        border = BorderStroke(1.dp, HudColors.tokens.ghostBorder),
                         modifier = Modifier.size(36.dp)
                     ) {
                         IconButton(onClick = onRestartRunning) {
@@ -193,7 +251,7 @@ fun SessionsScreen(
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = HudColors.tokens.ghostBg,
-                        border = BorderStroke(1.dp, HudColors.tokens.cardBorder),
+                        border = BorderStroke(1.dp, HudColors.tokens.ghostBorder),
                         modifier = Modifier.size(36.dp)
                     ) {
                         IconButton(onClick = onStopAll) {
@@ -205,39 +263,40 @@ fun SessionsScreen(
                         loadingText = "Queue...",
                         isLoading = batchStatus != null,
                         onClick = onStartAll,
-                        leadingIcon = { Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(15.dp)) }
+                        leadingIcon = { Icon(Icons.Default.PlayArrow, null, tint = HudColors.OnPrimary, modifier = Modifier.size(15.dp)) }
                     )
                 }
             }
 
             Spacer(Modifier.height(10.dp))
 
-            // Clean 3-Column Usage Card
+            // Axiom-style 3-Column Overview Metric Bar with semantic color accents
             HudCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("CPU", color = HudColors.TextSubtle, fontSize = 10.sp, fontWeight = FontWeight.Medium)
-                        Text("${telemetry.cpuPercent}%", color = HudColors.HeadingInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("ONLINE", color = HudColors.TextSubtle, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+                        Text("${sessions.size} active", color = HudColors.Emerald, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("Up ${SystemTelemetry.formatDuration(telemetry.uptimeMs)}", color = HudColors.TextMuted, fontSize = 10.sp)
+                    }
+                    Column {
+                        Text("CPU", color = HudColors.TextSubtle, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+                        Text("${telemetry.cpuPercent}%", color = HudColors.Cyan, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         Text("${telemetry.cpuCores} cores", color = HudColors.TextMuted, fontSize = 10.sp)
                     }
                     Column {
-                        Text("RAM", color = HudColors.TextSubtle, fontSize = 10.sp, fontWeight = FontWeight.Medium)
-                        Text("${telemetry.ramPercent}%", color = HudColors.HeadingInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("MEMORY", color = HudColors.TextSubtle, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+                        Text("${telemetry.ramPercent}%", color = HudColors.Amber, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         Text(
                             String.format(Locale.US, "%.1f/%.1f GB", telemetry.usedRamGb, telemetry.totalRamGb),
                             color = HudColors.TextMuted,
                             fontSize = 10.sp
                         )
-                    }
-                    Column {
-                        Text("Live", color = HudColors.TextSubtle, fontSize = 10.sp, fontWeight = FontWeight.Medium)
-                        Text("${sessions.size} active", color = HudColors.HeadingInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text("Up ${SystemTelemetry.formatDuration(telemetry.uptimeMs)}", color = HudColors.TextMuted, fontSize = 10.sp)
                     }
                 }
             }
@@ -1242,6 +1301,7 @@ private fun PhoneKeyboardBar(
             },
             singleLine = true,
             shape = RoundedCornerShape(10.dp),
+            colors = nexusTextFieldColors(),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(
                 onSend = {

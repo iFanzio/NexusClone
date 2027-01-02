@@ -66,6 +66,7 @@ import io.nexusclone.ui.theme.HudColors
 import io.nexusclone.ui.theme.HudStatusPill
 import io.nexusclone.ui.theme.NexusCheckbox
 import io.nexusclone.ui.theme.NexusLoadingButton
+import io.nexusclone.ui.theme.nexusTextFieldColors
 import io.nexusclone.vault.CookieSessionManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -139,7 +140,7 @@ fun AccountsScreen(
                     text = "Browser Login",
                     onClick = { showBrowserLoginDialog = true },
                     modifier = Modifier.weight(1f),
-                    leadingIcon = { Icon(Icons.Default.Language, null, tint = Color.White, modifier = Modifier.size(15.dp)) }
+                    leadingIcon = { Icon(Icons.Default.Language, null, tint = HudColors.OnPrimary, modifier = Modifier.size(15.dp)) }
                 )
                 FishyGhostPillButton(
                     text = "Paste Cookies",
@@ -464,6 +465,8 @@ private fun BulkPasteCookiesDialog(
                     value = rawInput,
                     onValueChange = { rawInput = it },
                     placeholder = { Text("Paste 1 or 50+ cookies here...") },
+                    colors = nexusTextFieldColors(),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(150.dp)

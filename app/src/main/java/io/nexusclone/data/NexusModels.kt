@@ -11,17 +11,18 @@ enum class ControlsMode(val label: String) {
 }
 
 enum class ThemeMode(val label: String) {
-    LIGHT("Light"),
-    DARK("Dark"),
+    DARK("Obsidian"),
+    LIGHT("Paper"),
     OLED("Pure Black")
 }
 
 enum class ThemePalette(val label: String) {
-    FISHY_SLATE("Fishy Slate"),
-    MIDNIGHT_INDIGO("Midnight Indigo"),
-    CATPPUCCIN("Catppuccin"),
-    EMERALD_FROST("Emerald Frost"),
-    CRIMSON_OBSIDIAN("Crimson")
+    MONOCHROME("Axiom"),
+    COBALT("Cobalt"),
+    EMERALD("Emerald"),
+    AMETHYST("Amethyst"),
+    CRIMSON("Crimson"),
+    AMBER("Amber")
 }
 
 enum class ScreenOrientationMode(val label: String) {

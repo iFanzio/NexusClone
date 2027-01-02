@@ -32,7 +32,7 @@ class NexusPrefs(context: Context) {
             .apply()
 
     fun resolveDisplaySpec(preset: DisplayPreset = defaultDisplayPreset): ResolvedDisplaySpec {
-        val fps = liveDisplayFps
+        val fps = if (performanceMode) minOf(liveDisplayFps, 2) else liveDisplayFps
         return if (preset == DisplayPreset.CUSTOM) {
             val c = customDisplayConfig
             ResolvedDisplaySpec(c.width, c.height, c.dpi, fps)
@@ -51,13 +51,21 @@ class NexusPrefs(context: Context) {
 
     var themeMode: ThemeMode
         get() = ThemeMode.entries.find { it.name == prefs.getString("theme_mode", null) }
-            ?: ThemeMode.LIGHT
+            ?: ThemeMode.DARK
         set(value) = prefs.edit().putString("theme_mode", value.name).apply()
 
     var themePalette: ThemePalette
         get() = ThemePalette.entries.find { it.name == prefs.getString("theme_palette", null) }
-            ?: ThemePalette.FISHY_SLATE
+            ?: ThemePalette.MONOCHROME
         set(value) = prefs.edit().putString("theme_palette", value.name).apply()
+
+    var performanceMode: Boolean
+        get() = prefs.getBoolean("performance_mode", false)
+        set(value) = prefs.edit().putBoolean("performance_mode", value).apply()
+
+    var startAfterReboot: Boolean
+        get() = prefs.getBoolean("start_after_reboot", false)
+        set(value) = prefs.edit().putBoolean("start_after_reboot", value).apply()
 
     var screenOrientationMode: ScreenOrientationMode
         get() = ScreenOrientationMode.entries.find { it.name == prefs.getString("screen_orientation_mode", null) }
