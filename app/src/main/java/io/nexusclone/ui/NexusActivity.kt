@@ -278,6 +278,7 @@ class NexusActivity : ComponentActivity() {
                     Box(modifier = contentMod) {
                         when (selectedTab) {
                             0 -> SessionsScreen(
+                                clones = clones,
                                 sessions = liveSessions,
                                 telemetry = telemetry,
                                 isDetailedMode = liveViewDetailed,
@@ -296,6 +297,12 @@ class NexusActivity : ComponentActivity() {
                                 onEditGameTarget = {
                                     settingsInitialSection = 0
                                     selectedTab = 3
+                                },
+                                onStartSingleClone = { inst ->
+                                    scope.launch {
+                                        val ok = LiveDisplayManager.startSession(this@NexusActivity, inst, displayPreset)
+                                        if (!ok) toast("Failed to start ${inst.displayLabel}")
+                                    }
                                 },
                                 onStartAll = { LiveDisplayManager.startAllStaggered(this@NexusActivity, clones) },
                                 onRestartRunning = { LiveDisplayManager.restartRunningStaggered(this@NexusActivity, clones) },

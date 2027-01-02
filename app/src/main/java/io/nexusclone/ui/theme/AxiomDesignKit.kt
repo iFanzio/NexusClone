@@ -211,9 +211,93 @@ fun NexusDashedSlotCard(
 }
 
 /**
- * Rich Axiom-grade setting card:
+ * Single unified Axiom rounded panel container — settings sit inside separated by 1dp hairline dividers
+ * (matching final_step_268.png 1:1 instead of noisy separate boxes!).
+ */
+@Composable
+fun NexusUnifiedPanel(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(HudColors.CardTop)
+            .border(1.dp, HudColors.BorderSubtle, shape)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            content()
+        }
+    }
+}
+
+/**
+ * Axiom icon + label + optional blue count badge tab (exact match to Essentials 4 | Graphics | CPU | Storage | Security).
+ */
+@Composable
+fun NexusAxiomTab(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    badgeCount: Int? = null,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val t = HudColors.tokens
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(if (selected) t.inputBg else Color.Transparent)
+            .border(
+                width = if (selected) 1.dp else 0.dp,
+                color = if (selected) t.strongBorder else Color.Transparent,
+                shape = shape
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (selected) t.headingInk else t.textMuted,
+            modifier = Modifier.size(15.dp)
+        )
+        Text(
+            text = label,
+            color = if (selected) t.headingInk else t.textMuted,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false
+        )
+        if (badgeCount != null && badgeCount > 0) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(HudColors.Cyan.copy(alpha = 0.22f))
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "$badgeCount",
+                    color = HudColors.Cyan,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Rich Axiom-grade setting row (sits cleanly inside NexusUnifiedPanel separated by 1dp dividers):
  * - 34dp tinted icon container left
- * - Title + optional tag badge + optional `Changed` + circular reset button + toggle switch
+ * - Title + optional tag badge + optional circular reset button + toggle switch
  * - Optional status line with colored dot (`Limit in use · 15 FPS` / `Active`)
  * - Expandable body controls
  */
@@ -233,53 +317,53 @@ fun NexusRichSettingCard(
     onCheckedChange: ((Boolean) -> Unit)? = null,
     body: (@Composable () -> Unit)? = null
 ) {
-    HudCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                NexusIconBadge(icon = icon, tint = iconTint)
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(title, color = HudColors.HeadingInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        if (badge != null) {
-                            NexusTagBadge(badge, badgeColor)
-                        }
-                    }
-                    Text(description, color = HudColors.TextMuted, fontSize = 11.sp, lineHeight = 15.sp)
-                }
-                if (isChanged && onReset != null) {
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(HudColors.Cyan.copy(alpha = 0.16f))
-                            .clickable(onClick = onReset),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.Refresh, "Reset", tint = HudColors.Cyan, modifier = Modifier.size(14.dp))
+            NexusIconBadge(icon = icon, tint = iconTint)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(title, color = HudColors.HeadingInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    if (badge != null) {
+                        NexusTagBadge(badge, badgeColor)
                     }
                 }
-                if (checked != null && onCheckedChange != null) {
-                    NexusToggle(checked = checked, onCheckedChange = onCheckedChange)
+                Text(description, color = HudColors.TextMuted, fontSize = 11.sp, lineHeight = 15.sp)
+            }
+            if (isChanged && onReset != null) {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(HudColors.Cyan.copy(alpha = 0.16f))
+                        .clickable(onClick = onReset),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Refresh, "Reset", tint = HudColors.Cyan, modifier = Modifier.size(14.dp))
                 }
             }
-
-            if (statusText != null) {
-                HudStatusPill(text = statusText, color = statusColor)
+            if (checked != null && onCheckedChange != null) {
+                NexusToggle(checked = checked, onCheckedChange = onCheckedChange)
             }
+        }
 
-            if (body != null) {
-                body()
-            }
+        if (statusText != null) {
+            HudStatusPill(text = statusText, color = statusColor)
+        }
+
+        if (body != null) {
+            body()
         }
     }
 }

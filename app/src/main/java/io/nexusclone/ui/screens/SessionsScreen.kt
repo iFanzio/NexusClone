@@ -65,6 +65,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -88,6 +89,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.nexusclone.data.CloneInstance
 import io.nexusclone.data.CpuLimitLevel
 import io.nexusclone.data.InstanceStatus
 import io.nexusclone.data.LiveSessionState
@@ -110,6 +112,7 @@ import java.util.Locale
 
 @Composable
 fun SessionsScreen(
+    clones: List<CloneInstance> = emptyList(),
     sessions: Map<String, LiveSessionState>,
     telemetry: SystemTelemetrySnapshot,
     isDetailedMode: Boolean,
@@ -118,6 +121,7 @@ fun SessionsScreen(
     onSetDetailedMode: (Boolean) -> Unit,
     onToggleAutoRejoin: (Boolean) -> Unit,
     onEditGameTarget: () -> Unit,
+    onStartSingleClone: (CloneInstance) -> Unit = {},
     onStartAll: () -> Unit,
     onRestartRunning: () -> Unit,
     onCancelBatch: () -> Unit,
@@ -309,6 +313,23 @@ fun SessionsScreen(
 
             Spacer(Modifier.height(10.dp))
 
+            // Axiom Filter Strip: All | Online | Offline + Cards | Compact
+            var sessionFilter by remember { mutableIntStateOf(0) } // 0=All, 1=Online, 2=Offline
+            val offlineClones = remember(clones, sessions) { clones.filter { !sessions.containsKey(it.instanceKey) } }
+            val totalCount = maxOf(clones.size, sessionList.size)
+
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AxiomPillChip("All $totalCount", sessionFilter == 0, onClick = { sessionFilter = 0 })
+                AxiomPillChip("Online ${sessionList.size}", sessionFilter == 1, onClick = { sessionFilter = 1 }, dotColor = HudColors.Emerald)
+                AxiomPillChip("Offline ${offlineClones.size}", sessionFilter == 2, onClick = { sessionFilter = 2 }, dotColor = HudColors.TextSubtle)
+            }
+
+            Spacer(Modifier.height(8.dp))
+
             // Axiom View Switcher: Cards | Compact
             NexusSlidingTabs(
                 tabs = listOf("Cards", "Compact"),
@@ -334,7 +355,10 @@ fun SessionsScreen(
 
             Spacer(Modifier.height(10.dp))
 
-            if (sessionList.isEmpty()) {
+            val visibleOnline = if (sessionFilter == 2) emptyList() else sessionList
+            val visibleOffline = if (sessionFilter == 1) emptyList() else offlineClones
+
+            if (visibleOnline.isEmpty() && visibleOffline.isEmpty()) {
                 HudCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
@@ -343,16 +367,16 @@ fun SessionsScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("No sessions running", color = HudColors.HeadingInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("No sessions here", color = HudColors.HeadingInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            "Tap Start All above to boot clones sequentially with Headless & FastFlags, or launch one from Library.",
+                            "Tap Start All above to boot clones sequentially with Headless & FastFlags, or create sessions in Library.",
                             color = HudColors.TextMuted,
                             fontSize = 12.sp
                         )
                     }
                 }
             } else if (isDetailedMode) {
-                // AXIOM CARDS GRID (1-col crisp cards on phone, 2-col on tablet/landscape)
+                // AXIOM CARDS GRID (Online + Offline sessions unified!)
                 val cols = if (isWideScreen) 2 else 1
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(cols),
@@ -361,7 +385,7 @@ fun SessionsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 32.dp)
                 ) {
-                    items(sessionList, key = { it.instanceKey }) { s ->
+                    items(visibleOnline, key = { it.instanceKey }) { s ->
                         AxiomSessionCard(
                             session = s,
                             onOpenFull = {
@@ -373,15 +397,36 @@ fun SessionsScreen(
                             onWakeHeadless = { LiveDisplayManager.wakeFromHeadless(s.instanceKey) }
                         )
                     }
+                    items(visibleOffline, key = { "off_${it.instanceKey}" }) { inst ->
+                        HudCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(inst.displayLabel, color = HudColors.HeadingInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    HudStatusPill("Offline", HudColors.TextSubtle)
+                                }
+                                Text("Slot #${inst.userId + 1} · Ready to boot with FastFlags & Headless", color = HudColors.TextMuted, fontSize = 11.sp)
+                                FishyPrimaryPillButton(
+                                    text = "Start session",
+                                    onClick = { onStartSingleClone(inst) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    leadingIcon = { Icon(Icons.Default.PlayArrow, null, tint = HudColors.OnPrimary, modifier = Modifier.size(14.dp)) }
+                                )
+                            }
+                        }
+                    }
                 }
             } else {
-                // AXIOM COMPACT MOBILE LIST (matching getaxiom.download mobile companion)
+                // AXIOM COMPACT MOBILE LIST (Online + Offline unified!)
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(bottom = 32.dp)
                 ) {
-                    items(sessionList, key = { it.instanceKey }) { s ->
+                    items(visibleOnline, key = { it.instanceKey }) { s ->
                         AxiomCompactSessionRow(
                             session = s,
                             onOpenFull = {
@@ -391,6 +436,25 @@ fun SessionsScreen(
                             onManage = { manageSessionKey = s.instanceKey },
                             onRestart = { onRetryPreview(s.instanceKey) }
                         )
+                    }
+                    items(visibleOffline, key = { "off_row_${it.instanceKey}" }) { inst ->
+                        HudCard(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(inst.displayLabel, color = HudColors.HeadingInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    HudStatusPill("Offline · Slot #${inst.userId + 1}", HudColors.TextSubtle)
+                                }
+                                FishyPrimaryPillButton(
+                                    text = "Start",
+                                    onClick = { onStartSingleClone(inst) },
+                                    leadingIcon = { Icon(Icons.Default.PlayArrow, null, tint = HudColors.OnPrimary, modifier = Modifier.size(14.dp)) }
+                                )
+                            }
+                        }
                     }
                 }
             }

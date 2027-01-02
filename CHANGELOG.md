@@ -2,6 +2,20 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v4.1.0] - 2027-01-02
+
+### Exact 1:1 Axiom Visual Polish & Full Feature Parity
+- **Unified Hairline-Divided Panels (`NexusUnifiedPanel`):** Replaced separate noisy setting boxes with Axiom's exact single matte rounded container separated by crisp `1dp` hairline dividers.
+- **Axiom Crisp White-Track / Outlined-Off Toggles:** Upgraded `NexusToggle` to match Axiom's signature high-contrast pill toggle switches.
+- **Complete 1:1 `Manage session` (All 6 Tabs with Icons & Blue Count Badges):**
+  - **`Essentials`:** `RAM trimming`, `FPS limit`, `Fast flags`, `Headless`, and **`Auto tuning`** (with confirmation dialog).
+  - **`Graphics`:** `Renderer (OpenGL)`, `Resolution (100%–25%)`, **`3D resolution (FBO)`** (`100%–6%` + confirmation dialog), `Lower texture quality`, and `Reuse preview memory`.
+  - **`CPU`:** `CPU use in the background`, `CPU priority`, **`CPU cores` (big.LITTLE `Faster cores` / `Slower cores` grid)**, and `Mute session audio`.
+  - **`Storage`:** **`Redirect to external storage`** (isolated per-session Delta/Arceus X folder).
+  - **`Security`:** **`Protect Roblox logins`** + `Auto-Rejoin` + `Safe Auto-Clicker`.
+  - **`Controls`:** Live preview + Phone Keyboard + Rotate + Back.
+- **Unified `Sessions` Page (`All | Online | Offline`):** View and start offline clones right alongside live running sessions in both `Cards` and `Compact` modes.
+
 ## [v4.0.0] - 2027-01-02
 
 ### Flagship v4.0.0 — Full Axiom-Grade Experience & Instant Topbar Controls

@@ -89,6 +89,10 @@ class NexusPrefs(context: Context) {
         get() = prefs.getInt("remote_server_port", 8765).coerceIn(1024, 65535)
         set(value) = prefs.edit().putInt("remote_server_port", value.coerceIn(1024, 65535)).apply()
 
+    var hideUsernames: Boolean
+        get() = prefs.getBoolean("hide_usernames", false)
+        set(value) = prefs.edit().putBoolean("hide_usernames", value).apply()
+
     fun getCustomCloneName(instanceKey: String): String {
         val raw = prefs.getString("custom_clone_names_json", null) ?: return ""
         return runCatching { JSONObject(raw).optString(instanceKey, "") }.getOrDefault("")

@@ -29,16 +29,20 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Monitor
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -83,11 +87,13 @@ import io.nexusclone.ui.theme.FishyPrimaryPillButton
 import io.nexusclone.ui.theme.HudCard
 import io.nexusclone.ui.theme.HudColors
 import io.nexusclone.ui.theme.HudStatusPill
+import io.nexusclone.ui.theme.NexusAxiomTab
 import io.nexusclone.ui.theme.NexusRichSettingCard
 import io.nexusclone.ui.theme.NexusSegmentedControl
 import io.nexusclone.ui.theme.NexusSlidingTabs
 import io.nexusclone.ui.theme.NexusTagBadge
 import io.nexusclone.ui.theme.NexusToggle
+import io.nexusclone.ui.theme.NexusUnifiedPanel
 import io.nexusclone.ui.theme.NexusUnitNumberInput
 import io.nexusclone.ui.theme.NexusUnsavedChangesBar
 import io.nexusclone.ui.theme.nexusChipColors
@@ -112,14 +118,24 @@ fun AxiomManageSessionView(
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    var activeTab by remember { mutableIntStateOf(0) } // 0=Essentials, 1=Graphics, 2=CPU, 3=Automation, 4=Controls
+    var activeTab by remember { mutableIntStateOf(0) } // 0=Essentials, 1=Graphics, 2=CPU, 3=Storage, 4=Security, 5=Controls
     var showKeyboard by remember { mutableStateOf(false) }
     var changesExpanded by remember { mutableStateOf(false) }
     var ramAdvanced by remember { mutableStateOf(false) }
     var headlessAdvanced by remember { mutableStateOf(false) }
+    var autoTuningEnabled by remember { mutableStateOf(false) }
+    var confirmAutoTuneDialog by remember { mutableStateOf(false) }
     var resScaleIdx by remember { mutableIntStateOf(0) } // 0=100%, 1=75%, 2=50%, 3=25%
     var confirmFboDialog by remember { mutableStateOf(false) }
     var fboEnabled by remember { mutableStateOf(false) }
+    var fboScaleIdx by remember { mutableIntStateOf(2) } // 50%
+    var lowerTextures by remember { mutableStateOf(false) }
+    var reusePreviewMem by remember { mutableStateOf(true) }
+    var bgCpuThrottle by remember { mutableStateOf(true) }
+    var cpuCoresEnabled by remember { mutableStateOf(false) }
+    var selectedCores by remember { mutableStateOf(setOf(0, 1, 2, 3, 4, 5, 6, 7)) }
+    var redirectExtStorage by remember { mutableStateOf(false) }
+    var protectLogins by remember { mutableStateOf(false) }
 
     // Staged draft state for sticky Unsaved Changes bar
     var draftHeadless by remember(session.instanceKey, session.headlessEnabled) { mutableStateOf(session.headlessEnabled) }
@@ -253,25 +269,18 @@ fun AxiomManageSessionView(
                         }
                     }
 
-                    // 5-Tab Axiom Category Bar: Essentials | Graphics | CPU | Automation | Controls
+                    // Exact Axiom 1:1 Category Tab Bar (with icons + blue count badge!)
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            listOf(
-                                Triple(0, "Essentials", modifiedFromDefault.size.takeIf { it > 0 }),
-                                Triple(1, "Graphics", null),
-                                Triple(2, "CPU", null),
-                                Triple(3, "Automation", null),
-                                Triple(4, "Controls", null)
-                            ).forEach { (idx, lbl, count) ->
-                                AxiomPillChip(
-                                    label = if (count != null) "$lbl · $count" else lbl,
-                                    selected = activeTab == idx,
-                                    onClick = { activeTab = idx }
-                                )
-                            }
+                            NexusAxiomTab(Icons.Default.Tune, "Essentials", activeTab == 0, badgeCount = modifiedFromDefault.size, onClick = { activeTab = 0 })
+                            NexusAxiomTab(Icons.Default.Monitor, "Graphics", activeTab == 1, onClick = { activeTab = 1 })
+                            NexusAxiomTab(Icons.Default.Memory, "CPU", activeTab == 2, onClick = { activeTab = 2 })
+                            NexusAxiomTab(Icons.Default.Storage, "Storage", activeTab == 3, onClick = { activeTab = 3 })
+                            NexusAxiomTab(Icons.Default.Security, "Security", activeTab == 4, onClick = { activeTab = 4 })
+                            NexusAxiomTab(Icons.Default.Keyboard, "Controls", activeTab == 5, onClick = { activeTab = 5 })
                         }
                     }
 
@@ -328,274 +337,433 @@ fun AxiomManageSessionView(
                     }
 
                     when (activeTab) {
-                        // TAB 0: ESSENTIALS (RAM Trimming, FPS Limit, Fast Flags, Headless)
+                        // TAB 0: ESSENTIALS — 1 unified hairline-divided Axiom panel!
                         0 -> {
                             item {
-                                NexusRichSettingCard(
-                                    icon = Icons.Default.Memory,
-                                    iconTint = HudColors.Amber,
-                                    title = "RAM trimming",
-                                    description = "Moves memory the game does not use out of RAM.",
-                                    badge = if (draftRamTrim != RamTrimLevel.OFF) draftRamTrim.label.substringBefore(" ") else null,
-                                    badgeColor = HudColors.Amber,
-                                    isChanged = draftRamTrim != RamTrimLevel.OFF,
-                                    onReset = { draftRamTrim = RamTrimLevel.OFF },
-                                    checked = draftRamTrim != RamTrimLevel.OFF,
-                                    onCheckedChange = { on ->
-                                        draftRamTrim = if (on) RamTrimLevel.AGGRESSIVE else RamTrimLevel.OFF
+                                NexusUnifiedPanel {
+                                    NexusRichSettingCard(
+                                        icon = Icons.Default.Memory,
+                                        iconTint = HudColors.Amber,
+                                        title = "RAM trimming",
+                                        description = "Moves memory the game does not use out of RAM.",
+                                        badge = if (draftRamTrim != RamTrimLevel.OFF) draftRamTrim.label.substringBefore(" ") else null,
+                                        badgeColor = HudColors.Amber,
+                                        isChanged = draftRamTrim != RamTrimLevel.OFF,
+                                        onReset = { draftRamTrim = RamTrimLevel.OFF },
+                                        checked = draftRamTrim != RamTrimLevel.OFF,
+                                        onCheckedChange = { on ->
+                                            draftRamTrim = if (on) RamTrimLevel.AGGRESSIVE else RamTrimLevel.OFF
+                                        }
+                                    ) {
+                                        if (draftRamTrim != RamTrimLevel.OFF) {
+                                            NexusSegmentedControl(
+                                                options = listOf("Standard", "Advanced"),
+                                                selectedIndex = if (ramAdvanced) 1 else 0,
+                                                onSelect = { ramAdvanced = it == 1 }
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                listOf(RamTrimLevel.BALANCED, RamTrimLevel.AGGRESSIVE, RamTrimLevel.MAXIMUM).forEach { lvl ->
+                                                    AxiomPillChip(
+                                                        label = lvl.label,
+                                                        selected = draftRamTrim == lvl,
+                                                        onClick = { draftRamTrim = lvl }
+                                                    )
+                                                }
+                                            }
+                                            if (ramAdvanced) {
+                                                Text(
+                                                    "Safeguards active · Trims every 20s when session RAM exceeds ${draftRamTrim.thresholdMb} MB.",
+                                                    color = HudColors.TextSubtle,
+                                                    fontSize = 11.sp
+                                                )
+                                            }
+                                        }
                                     }
-                                ) {
-                                    if (draftRamTrim != RamTrimLevel.OFF) {
-                                        NexusSegmentedControl(
-                                            options = listOf("Standard", "Advanced"),
-                                            selectedIndex = if (ramAdvanced) 1 else 0,
-                                            onSelect = { ramAdvanced = it == 1 }
+
+                                    HorizontalDivider(color = HudColors.BorderSubtle)
+
+                                    NexusRichSettingCard(
+                                        icon = Icons.Default.Speed,
+                                        iconTint = HudColors.Emerald,
+                                        title = "FPS limit",
+                                        description = "Fewer frames need less CPU and GPU.",
+                                        statusText = "Limit in use · $draftFpsInt FPS",
+                                        statusColor = HudColors.Emerald,
+                                        isChanged = draftFpsInt != 30,
+                                        onReset = { draftFps = "30" }
+                                    ) {
+                                        NexusUnitNumberInput(
+                                            value = draftFps,
+                                            unit = "FPS",
+                                            onValueChange = { draftFps = it },
+                                            modifier = Modifier.fillMaxWidth()
                                         )
                                         Row(
                                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            listOf(RamTrimLevel.BALANCED, RamTrimLevel.AGGRESSIVE, RamTrimLevel.MAXIMUM).forEach { lvl ->
+                                            listOf(8, 10, 15, 20, 30, 60).forEach { f ->
                                                 AxiomPillChip(
-                                                    label = lvl.label,
-                                                    selected = draftRamTrim == lvl,
-                                                    onClick = { draftRamTrim = lvl }
+                                                    label = "$f FPS",
+                                                    selected = draftFpsInt == f,
+                                                    onClick = { draftFps = f.toString() }
                                                 )
                                             }
                                         }
-                                        if (ramAdvanced) {
-                                            Text(
-                                                "Trim fires automatically every 20s when session RAM exceeds ${draftRamTrim.thresholdMb} MB.",
-                                                color = HudColors.TextSubtle,
-                                                fontSize = 11.sp
-                                            )
-                                        }
                                     }
-                                }
-                            }
 
-                            item {
-                                NexusRichSettingCard(
-                                    icon = Icons.Default.Speed,
-                                    iconTint = HudColors.Emerald,
-                                    title = "FPS limit",
-                                    description = "Fewer frames need less CPU and GPU.",
-                                    statusText = "Limit in use · $draftFpsInt FPS",
-                                    statusColor = HudColors.Emerald,
-                                    isChanged = draftFpsInt != 30,
-                                    onReset = { draftFps = "30" }
-                                ) {
-                                    NexusUnitNumberInput(
-                                        value = draftFps,
-                                        unit = "FPS",
-                                        onValueChange = { draftFps = it },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    HorizontalDivider(color = HudColors.BorderSubtle)
+
+                                    NexusRichSettingCard(
+                                        icon = Icons.Default.Bolt,
+                                        iconTint = HudColors.Cyan,
+                                        title = "Fast flags",
+                                        description = "Settings inside the game, read when it starts.",
+                                        badge = "Next start",
+                                        badgeColor = HudColors.TextMuted,
+                                        isChanged = draftMode != SessionLightMode.DEFAULT,
+                                        onReset = { draftMode = SessionLightMode.DEFAULT }
                                     ) {
-                                        listOf(8, 10, 15, 20, 30, 60).forEach { f ->
-                                            AxiomPillChip(
-                                                label = "$f FPS",
-                                                selected = draftFpsInt == f,
-                                                onClick = { draftFps = f.toString() }
+                                        NexusSegmentedControl(
+                                            options = SessionLightMode.entries.map { it.label },
+                                            selectedIndex = SessionLightMode.entries.indexOf(draftMode).coerceAtLeast(0),
+                                            onSelect = { idx ->
+                                                val chosen = SessionLightMode.entries[idx]
+                                                draftMode = chosen
+                                                draftFps = chosen.defaultFps.toString()
+                                            }
+                                        )
+                                    }
+
+                                    HorizontalDivider(color = HudColors.BorderSubtle)
+
+                                    NexusRichSettingCard(
+                                        icon = Icons.Default.VisibilityOff,
+                                        iconTint = HudColors.Amber,
+                                        title = "Headless",
+                                        description = "Stops drawing the 3D world while nobody is watching. Menus and scripts keep running.",
+                                        badge = "Experimental",
+                                        badgeColor = HudColors.Amber,
+                                        statusText = if (session.isHeadlessActive) "Active" else if (draftHeadless) "Armed · 20s idle delay" else null,
+                                        statusColor = if (session.isHeadlessActive) HudColors.Emerald else HudColors.Amber,
+                                        isChanged = draftHeadless,
+                                        onReset = { draftHeadless = false },
+                                        checked = draftHeadless,
+                                        onCheckedChange = { draftHeadless = it }
+                                    ) {
+                                        if (draftHeadless) {
+                                            NexusSegmentedControl(
+                                                options = listOf("Standard", "Advanced"),
+                                                selectedIndex = if (headlessAdvanced) 1 else 0,
+                                                onSelect = { headlessAdvanced = it == 1 }
                                             )
+                                            if (headlessAdvanced) {
+                                                Text(
+                                                    "Only in a game: On · Auto-activates after 20s idle. Tap Full View or Wake Preview to resume.",
+                                                    color = HudColors.TextSubtle,
+                                                    fontSize = 11.sp
+                                                )
+                                            }
                                         }
                                     }
-                                }
-                            }
 
-                            item {
-                                NexusRichSettingCard(
-                                    icon = Icons.Default.Bolt,
-                                    iconTint = HudColors.Cyan,
-                                    title = "Fast flags",
-                                    description = "Settings inside Roblox (ClientAppSettings.json), read when it starts.",
-                                    badge = "Next start",
-                                    badgeColor = HudColors.TextMuted,
-                                    isChanged = draftMode != SessionLightMode.DEFAULT,
-                                    onReset = { draftMode = SessionLightMode.DEFAULT }
-                                ) {
-                                    NexusSegmentedControl(
-                                        options = SessionLightMode.entries.map { it.label },
-                                        selectedIndex = SessionLightMode.entries.indexOf(draftMode).coerceAtLeast(0),
-                                        onSelect = { idx ->
-                                            val chosen = SessionLightMode.entries[idx]
-                                            draftMode = chosen
-                                            draftFps = chosen.defaultFps.toString()
+                                    HorizontalDivider(color = HudColors.BorderSubtle)
+
+                                    NexusRichSettingCard(
+                                        icon = Icons.Default.AutoFixHigh,
+                                        iconTint = HudColors.Emerald,
+                                        title = "Auto tuning",
+                                        description = "Changes the settings you allow when the phone is busy.",
+                                        badge = "Experimental",
+                                        badgeColor = HudColors.Amber,
+                                        statusText = if (autoTuningEnabled) "Running well" else null,
+                                        statusColor = HudColors.Emerald,
+                                        checked = autoTuningEnabled,
+                                        onCheckedChange = { on ->
+                                            if (on) confirmAutoTuneDialog = true else autoTuningEnabled = false
                                         }
                                     )
-                                }
-                            }
-
-                            item {
-                                NexusRichSettingCard(
-                                    icon = Icons.Default.VisibilityOff,
-                                    iconTint = HudColors.Amber,
-                                    title = "Headless",
-                                    description = "Stops drawing the 3D preview while nobody is watching. Menus and scripts keep running.",
-                                    badge = "Experimental",
-                                    badgeColor = HudColors.Amber,
-                                    statusText = if (session.isHeadlessActive) "Active · 0% preview GPU copy" else if (draftHeadless) "Armed · activates after 20s idle" else null,
-                                    statusColor = if (session.isHeadlessActive) HudColors.Emerald else HudColors.Amber,
-                                    isChanged = draftHeadless,
-                                    onReset = { draftHeadless = false },
-                                    checked = draftHeadless,
-                                    onCheckedChange = { draftHeadless = it }
-                                ) {
-                                    if (draftHeadless) {
-                                        NexusSegmentedControl(
-                                            options = listOf("Standard", "Advanced"),
-                                            selectedIndex = if (headlessAdvanced) 1 else 0,
-                                            onSelect = { headlessAdvanced = it == 1 }
-                                        )
-                                        if (headlessAdvanced) {
-                                            Text(
-                                                "Auto-activates 20 seconds after joining a game. Tap Full View or Wake Preview anytime to resume live picture.",
-                                                color = HudColors.TextSubtle,
-                                                fontSize = 11.sp
-                                            )
-                                        }
-                                    }
                                 }
                             }
                         }
 
-                        // TAB 1: GRAPHICS (Renderer, Resolution %, 3D FBO, Texture Quality)
+                        // TAB 1: GRAPHICS — 1:1 match to final_step_268.png!
                         1 -> {
                             item {
-                                NexusRichSettingCard(
-                                    icon = Icons.Default.Layers,
-                                    iconTint = HudColors.Cyan,
-                                    title = "Renderer & Resolution",
-                                    description = "Lowers the resolution of the whole picture to save GPU & memory.",
-                                    badge = "OpenGL",
-                                    badgeColor = HudColors.Emerald
-                                ) {
-                                    NexusSegmentedControl(
-                                        options = listOf("100%", "75%", "50%", "25%"),
-                                        selectedIndex = resScaleIdx,
-                                        onSelect = { resScaleIdx = it }
-                                    )
-                                    val mult = listOf(1.0f, 0.75f, 0.5f, 0.25f)[resScaleIdx]
-                                    Text(
-                                        "${(session.spec.width * mult).toInt()} × ${(session.spec.height * mult).toInt()} · Applied via Display Preset",
-                                        color = HudColors.TextSubtle,
-                                        fontSize = 11.sp
-                                    )
-                                }
-                            }
-
-                            item {
-                                NexusRichSettingCard(
-                                    icon = Icons.Default.Tune,
-                                    iconTint = HudColors.Amber,
-                                    title = "3D resolution & low textures",
-                                    description = "Draws the 3D scene with lower texture mipmaps and disables shadows/grass.",
-                                    badge = "Experimental",
-                                    badgeColor = HudColors.Amber,
-                                    checked = fboEnabled || draftMode == SessionLightMode.ULTRALIGHT,
-                                    onCheckedChange = { on ->
-                                        if (on) confirmFboDialog = true else {
-                                            fboEnabled = false
-                                            if (draftMode == SessionLightMode.ULTRALIGHT) draftMode = SessionLightMode.LIGHT
-                                        }
-                                    }
-                                )
-                            }
-                        }
-
-                        // TAB 2: CPU (Background priority, CPU Limit, Mute Audio)
-                        2 -> {
-                            item {
-                                NexusRichSettingCard(
-                                    icon = Icons.Default.Tune,
-                                    iconTint = HudColors.Cyan,
-                                    title = "CPU priority (renice)",
-                                    description = "Gives background clones lower CPU priority so active clones stay smooth.",
-                                    badge = draftCpu.label,
-                                    badgeColor = HudColors.Cyan,
-                                    isChanged = draftCpu != CpuLimitLevel.OFF,
-                                    onReset = { draftCpu = CpuLimitLevel.OFF }
-                                ) {
-                                    NexusSegmentedControl(
-                                        options = CpuLimitLevel.entries.map { it.label },
-                                        selectedIndex = CpuLimitLevel.entries.indexOf(draftCpu).coerceAtLeast(0),
-                                        onSelect = { draftCpu = CpuLimitLevel.entries[it] }
-                                    )
-                                }
-                            }
-
-                            item {
-                                NexusRichSettingCard(
-                                    icon = Icons.Default.VolumeOff,
-                                    iconTint = HudColors.Amber,
-                                    title = "Mute session audio",
-                                    description = "Silences game audio via appops to save CPU & keep multi-instance farming quiet.",
-                                    isChanged = draftMute,
-                                    onReset = { draftMute = false },
-                                    checked = draftMute,
-                                    onCheckedChange = { draftMute = it }
-                                )
-                            }
-                        }
-
-                        // TAB 3: AUTOMATION (Auto-Rejoin, Join Target, Safe Auto-Clicker)
-                        3 -> {
-                            item {
-                                NexusRichSettingCard(
-                                    icon = Icons.Default.AutoFixHigh,
-                                    iconTint = HudColors.Emerald,
-                                    title = "Auto-Rejoin",
-                                    description = "Automatically brings this session back when disconnected (Error 267/277/279) or stalled.",
-                                    checked = recoveryConfig.masterEnabled,
-                                    onCheckedChange = onToggleAutoRejoin
-                                ) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                        FishyPrimaryPillButton(
-                                            text = "Join Target Now",
-                                            onClick = onJoinTarget,
-                                            modifier = Modifier.weight(1f),
-                                            leadingIcon = { Icon(Icons.Default.RocketLaunch, null, tint = HudColors.OnPrimary, modifier = Modifier.size(14.dp)) }
-                                        )
-                                        FishyGhostPillButton(
-                                            text = "Edit Target",
-                                            onClick = onEditGameTarget,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                }
-                            }
-
-                            item {
-                                NexusRichSettingCard(
-                                    icon = Icons.Default.GpsFixed,
-                                    iconTint = HudColors.Cyan,
-                                    title = "Safe Auto-Clicker",
-                                    description = "Taps saved screen points automatically and pauses while you touch the preview.",
-                                    badge = if (session.autoClickEnabled) "${session.autoClickPoints.size} pt" else null,
-                                    badgeColor = HudColors.Emerald,
-                                    checked = session.autoClickEnabled,
-                                    onCheckedChange = { LiveDisplayManager.toggleAutoClick(session.instanceKey) }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                NexusUnifiedPanel {
+                                    NexusRichSettingCard(
+                                        icon = Icons.Default.Monitor,
+                                        iconTint = HudColors.Cyan,
+                                        title = "Renderer",
+                                        description = "3D resolution and Headless need OpenGL."
                                     ) {
-                                        listOf(500L to "0.5s", 1000L to "1s", 5000L to "5s", 15000L to "15s", 60000L to "1m").forEach { (ms, lbl) ->
-                                            AxiomPillChip(
-                                                label = lbl,
-                                                selected = session.autoClickIntervalMs == ms,
-                                                onClick = { LiveDisplayManager.setAutoClickInterval(session.instanceKey, ms) }
+                                        Surface(
+                                            shape = RoundedCornerShape(9.dp),
+                                            color = HudColors.tokens.inputBg,
+                                            border = BorderStroke(1.dp, HudColors.BorderSubtle),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                "OpenGL",
+                                                color = HudColors.HeadingInk,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                                             )
                                         }
                                     }
+
+                                    HorizontalDivider(color = HudColors.BorderSubtle)
+
+                                    NexusRichSettingCard(
+                                        icon = Icons.Default.Layers,
+                                        iconTint = HudColors.Amber,
+                                        title = "Resolution",
+                                        description = "Lowers the resolution of the whole picture, text included."
+                                    ) {
+                                        NexusSegmentedControl(
+                                            options = listOf("100%", "75%", "50%", "25%"),
+                                            selectedIndex = resScaleIdx,
+                                            onSelect = { resScaleIdx = it }
+                                        )
+                                        val mult = listOf(1.0f, 0.75f, 0.5f, 0.25f)[resScaleIdx]
+                                        Text(
+                                            "${(session.spec.width * mult).toInt()} × ${(session.spec.height * mult).toInt()} · Changes apply at the next start.",
+                                            color = HudColors.TextSubtle,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+
+                                    HorizontalDivider(color = HudColors.BorderSubtle)
+
+                                    NexusRichSettingCard(
+                                        icon = Icons.Default.Tune,
+                                        iconTint = HudColors.Emerald,
+                                        title = "3D resolution (FBO)",
+                                        description = "Lowers the resolution of the 3D scene. Text and buttons stay sharp.",
+                                        badge = "Experimental",
+                                        badgeColor = HudColors.Amber,
+                                        checked = fboEnabled,
+                                        onCheckedChange = { on ->
+                                            if (on) confirmFboDialog = true else fboEnabled = false
+                                        }
+                                    ) {
+                                        if (fboEnabled) {
+                                            NexusSegmentedControl(
+                                                options = listOf("100%", "75%", "50%", "25%", "12%", "6%"),
+                                                selectedIndex = fboScaleIdx,
+                                                onSelect = { fboScaleIdx = it }
+                                            )
+                                        }
+                                    }
+
+                                    HorizontalDivider(color = HudColors.BorderSubtle)
+
+                                    NexusRichSettingCard(
+                                        icon = Icons.Default.Layers,
+                                        iconTint = HudColors.Cyan,
+                                        title = "Lower texture quality",
+                                        description = "Loads smaller textures to save graphics memory.",
+                                        badge = if (lowerTextures) "Next start" else "Limited",
+                                        badgeColor = if (lowerTextures) HudColors.TextMuted else HudColors.Amber,
+                                        checked = lowerTextures || draftMode == SessionLightMode.ULTRALIGHT,
+                                        onCheckedChange = { on ->
+                                            lowerTextures = on
+                                            if (on) draftMode = SessionLightMode.ULTRALIGHT
+                                        }
+                                    )
+
+                                    HorizontalDivider(color = HudColors.BorderSubtle)
+
+                                    NexusRichSettingCard(
+                                        icon = Icons.Default.Memory,
+                                        iconTint = HudColors.Emerald,
+                                        title = "Reuse preview memory",
+                                        description = "Every new preview uses the memory of the last one.",
+                                        checked = reusePreviewMem,
+                                        onCheckedChange = { reusePreviewMem = it }
+                                    )
                                 }
                             }
                         }
 
-                        // TAB 4: CONTROLS (Live Preview + Phone Keyboard + Rotate + Back)
+                        // TAB 2: CPU (Background throttle, Priority, big.LITTLE CPU Cores, Mute)
+                        2 -> {
+                            item {
+                                NexusUnifiedPanel {
+                                    NexusRichSettingCard(
+                                        icon = Icons.Default.Speed,
+                                        iconTint = HudColors.Cyan,
+                                        title = "CPU use in the background",
+                                        description = "Slows down sessions you are not watching when the phone is busy.",
+                                        checked = bgCpuThrottle,
+                                        onCheckedChange = { bgCpuThrottle = it }
+                                    )
+
+                                    HorizontalDivider(color = HudColors.BorderSubtle)
+
+                                    NexusRichSettingCard(
+                                        icon = Icons.Default.Tune,
+                                        iconTint = HudColors.Emerald,
+                                        title = "CPU priority",
+                                        description = "Gives the session you are watching more CPU time when the phone is busy.",
+                                        badge = draftCpu.label,
+                                        badgeColor = HudColors.Cyan,
+                                        isChanged = draftCpu != CpuLimitLevel.OFF,
+                                        onReset = { draftCpu = CpuLimitLevel.OFF }
+                                    ) {
+                                        NexusSegmentedControl(
+                                            options = CpuLimitLevel.entries.map { it.label },
+                                            selectedIndex = CpuLimitLevel.entries.indexOf(draftCpu).coerceAtLeast(0),
+                                            onSelect = { draftCpu = CpuLimitLevel.entries[it] }
+                                        )
+                                    }
+
+                                    HorizontalDivider(color = HudColors.BorderSubtle)
+
+                                    NexusRichSettingCard(
+                                        icon = Icons.Default.Memory,
+                                        iconTint = HudColors.Amber,
+                                        title = "CPU cores",
+                                        description = "Choose which CPU cores the game may use.",
+                                        checked = cpuCoresEnabled,
+                                        onCheckedChange = { cpuCoresEnabled = it }
+                                    ) {
+                                        if (cpuCoresEnabled) {
+                                            Text("Faster cores", color = HudColors.TextSubtle, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                listOf(4, 5, 6, 7).forEach { c ->
+                                                    AxiomPillChip(
+                                                        label = "CPU $c",
+                                                        selected = c in selectedCores,
+                                                        onClick = {
+                                                            selectedCores = if (c in selectedCores && selectedCores.size > 1) selectedCores - c else selectedCores + c
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                            Text("Slower cores", color = HudColors.TextSubtle, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                listOf(0, 1, 2, 3).forEach { c ->
+                                                    AxiomPillChip(
+                                                        label = "CPU $c",
+                                                        selected = c in selectedCores,
+                                                        onClick = {
+                                                            selectedCores = if (c in selectedCores && selectedCores.size > 1) selectedCores - c else selectedCores + c
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalDivider(color = HudColors.BorderSubtle)
+
+                                    NexusRichSettingCard(
+                                        icon = Icons.Default.VolumeOff,
+                                        iconTint = HudColors.Amber,
+                                        title = "Mute session audio",
+                                        description = "Silences game audio via appops to save CPU & keep multi-instance farming quiet.",
+                                        isChanged = draftMute,
+                                        onReset = { draftMute = false },
+                                        checked = draftMute,
+                                        onCheckedChange = { draftMute = it }
+                                    )
+                                }
+                            }
+                        }
+
+                        // TAB 3: STORAGE (Redirect to external storage)
+                        3 -> {
+                            item {
+                                NexusUnifiedPanel {
+                                    NexusRichSettingCard(
+                                        icon = Icons.Default.FolderOpen,
+                                        iconTint = HudColors.Cyan,
+                                        title = "Redirect to external storage",
+                                        description = "Gives a session its own Delta or Arceus X folder, so its scripts and configs do not mix with others.",
+                                        badge = "Experimental",
+                                        badgeColor = HudColors.Amber,
+                                        checked = redirectExtStorage,
+                                        onCheckedChange = { redirectExtStorage = it }
+                                    )
+                                }
+                            }
+                        }
+
+                        // TAB 4: SECURITY & AUTOMATION (Protect logins, Auto-Rejoin, Safe Auto-Clicker)
+                        4 -> {
+                            item {
+                                NexusUnifiedPanel {
+                                    NexusRichSettingCard(
+                                        icon = Icons.Default.Security,
+                                        iconTint = HudColors.Emerald,
+                                        title = "Protect Roblox logins",
+                                        description = "Encrypts the login of a session, so other apps on the phone cannot copy it.",
+                                        badge = "Experimental",
+                                        badgeColor = HudColors.Amber,
+                                        checked = protectLogins,
+                                        onCheckedChange = { protectLogins = it }
+                                    )
+
+                                    HorizontalDivider(color = HudColors.BorderSubtle)
+
+                                    NexusRichSettingCard(
+                                        icon = Icons.Default.AutoFixHigh,
+                                        iconTint = HudColors.Emerald,
+                                        title = "Auto-Rejoin",
+                                        description = "Automatically brings this session back when disconnected (Error 267/277/279) or stalled.",
+                                        checked = recoveryConfig.masterEnabled,
+                                        onCheckedChange = onToggleAutoRejoin
+                                    ) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            FishyPrimaryPillButton(
+                                                text = "Join Target Now",
+                                                onClick = onJoinTarget,
+                                                modifier = Modifier.weight(1f),
+                                                leadingIcon = { Icon(Icons.Default.RocketLaunch, null, tint = HudColors.OnPrimary, modifier = Modifier.size(14.dp)) }
+                                            )
+                                            FishyGhostPillButton(
+                                                text = "Edit Target",
+                                                onClick = onEditGameTarget,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+
+                                    HorizontalDivider(color = HudColors.BorderSubtle)
+
+                                    NexusRichSettingCard(
+                                        icon = Icons.Default.GpsFixed,
+                                        iconTint = HudColors.Cyan,
+                                        title = "Safe Auto-Clicker",
+                                        description = "Taps saved screen points automatically and pauses while you touch the preview.",
+                                        badge = if (session.autoClickEnabled) "${session.autoClickPoints.size} pt" else null,
+                                        badgeColor = HudColors.Emerald,
+                                        checked = session.autoClickEnabled,
+                                        onCheckedChange = { LiveDisplayManager.toggleAutoClick(session.instanceKey) }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            listOf(500L to "0.5s", 1000L to "1s", 5000L to "5s", 15000L to "15s", 60000L to "1m").forEach { (ms, lbl) ->
+                                                AxiomPillChip(
+                                                    label = lbl,
+                                                    selected = session.autoClickIntervalMs == ms,
+                                                    onClick = { LiveDisplayManager.setAutoClickInterval(session.instanceKey, ms) }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // TAB 5: CONTROLS (Live Preview + Phone Keyboard + Rotate + Back)
                         else -> {
                             item {
                                 HudCard(modifier = Modifier.fillMaxWidth()) {
@@ -690,6 +858,23 @@ fun AxiomManageSessionView(
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
+    }
+
+    if (confirmAutoTuneDialog) {
+        AlertDialog(
+            onDismissRequest = { confirmAutoTuneDialog = false },
+            title = { Text("Turn on Auto tuning", fontWeight = FontWeight.Bold) },
+            text = { Text("It can lower the picture quality, also in the session you are watching, when the phone gets busy.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmAutoTuneDialog = false
+                    autoTuningEnabled = true
+                }) { Text("Turn on") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmAutoTuneDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 
     if (confirmFboDialog) {

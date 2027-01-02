@@ -139,30 +139,42 @@ fun NexusSlidingTabs(
     }
 }
 
-// 2. toggle: Smooth spring-physics toggle switch
+// 2. toggle: Axiom-exact crisp pill toggle (solid white/primary track when ON, dark outlined track when OFF)
 @Composable
 fun NexusToggle(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val t = HudColors.tokens
     val trackColor by animateColorAsState(
-        targetValue = if (checked) HudColors.Emerald else HudColors.tokens.ghostBorder,
-        animationSpec = tween(180),
+        targetValue = if (checked) t.accentPrimary else t.inputBg,
+        animationSpec = tween(160),
         label = "toggle_track"
     )
+    val borderColor by animateColorAsState(
+        targetValue = if (checked) t.accentPrimary else t.strongBorder,
+        animationSpec = tween(160),
+        label = "toggle_border"
+    )
+    val thumbColor by animateColorAsState(
+        targetValue = if (checked) t.onPrimary else t.textMuted,
+        animationSpec = tween(160),
+        label = "toggle_thumb_color"
+    )
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 20.dp else 2.dp,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        targetValue = if (checked) 20.dp else 3.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
         label = "toggle_thumb"
     )
 
     Box(
         modifier = modifier
-            .width(44.dp)
+            .width(42.dp)
             .height(24.dp)
             .clip(CircleShape)
             .background(trackColor)
+            .border(1.2.dp, borderColor, CircleShape)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
@@ -172,9 +184,9 @@ fun NexusToggle(
         Box(
             modifier = Modifier
                 .offset(x = thumbOffset)
-                .size(20.dp)
+                .size(18.dp)
                 .clip(CircleShape)
-                .background(Color.White)
+                .background(thumbColor)
         )
     }
 }
