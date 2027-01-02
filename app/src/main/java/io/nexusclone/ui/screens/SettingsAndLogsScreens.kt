@@ -97,6 +97,7 @@ fun SettingsScreen(
     gmsEnabled: Boolean,
     controlsMode: ControlsMode,
     controlsDetail: String,
+    remoteServerUrl: String?,
     discoveredPairingPort: Int?,
     discoveredConnectPort: Int?,
     isSearchingAdb: Boolean,
@@ -125,6 +126,8 @@ fun SettingsScreen(
     onStopAdbPairing: () -> Unit,
     onManualAdbConnect: (String, Int) -> Unit,
     onOpenWirelessDebugSettings: () -> Unit,
+    onToggleRemoteServer: (Boolean) -> Unit,
+    onCopyRemoteUrl: (String) -> Unit,
     onRequestBatteryOptimization: () -> Unit,
     onClearLogs: () -> Unit,
     onCopyDiagnostics: () -> Unit,
@@ -293,6 +296,7 @@ fun SettingsScreen(
                         4 -> ControlsSetupSection(
                             controlsMode = controlsMode,
                             controlsDetail = controlsDetail,
+                            remoteServerUrl = remoteServerUrl,
                             discoveredPairingPort = discoveredPairingPort,
                             discoveredConnectPort = discoveredConnectPort,
                             isSearchingAdb = isSearchingAdb,
@@ -301,7 +305,9 @@ fun SettingsScreen(
                             onStartAdbPairing = onStartAdbPairing,
                             onStopAdbPairing = onStopAdbPairing,
                             onManualAdbConnect = onManualAdbConnect,
-                            onOpenWirelessDebugSettings = onOpenWirelessDebugSettings
+                            onOpenWirelessDebugSettings = onOpenWirelessDebugSettings,
+                            onToggleRemoteServer = onToggleRemoteServer,
+                            onCopyRemoteUrl = onCopyRemoteUrl
                         )
                         else -> LogsAndSystemSection(
                             logs = logs,
@@ -884,6 +890,7 @@ private fun EngineSettingsSection(
 private fun ControlsSetupSection(
     controlsMode: ControlsMode,
     controlsDetail: String,
+    remoteServerUrl: String?,
     discoveredPairingPort: Int?,
     discoveredConnectPort: Int?,
     isSearchingAdb: Boolean,
@@ -892,7 +899,9 @@ private fun ControlsSetupSection(
     onStartAdbPairing: () -> Unit,
     onStopAdbPairing: () -> Unit,
     onManualAdbConnect: (String, Int) -> Unit,
-    onOpenWirelessDebugSettings: () -> Unit
+    onOpenWirelessDebugSettings: () -> Unit,
+    onToggleRemoteServer: (Boolean) -> Unit,
+    onCopyRemoteUrl: (String) -> Unit
 ) {
     var manualHost by remember { mutableStateOf("127.0.0.1") }
     var manualPort by remember { mutableStateOf("") }
@@ -964,6 +973,39 @@ private fun ControlsSetupSection(
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+            }
+        }
+        item {
+            HudCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Control from Browser (LAN)", color = HudColors.HeadingInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        HudStatusPill(
+                            if (remoteServerUrl != null) "Online" else "Off",
+                            if (remoteServerUrl != null) HudColors.Emerald else HudColors.DotIdle
+                        )
+                    }
+                    ToggleRow(
+                        "Enable Local Web Remote",
+                        "View live frames, tap previews, and Start/Stop clones from your PC browser on the same Wi-Fi.",
+                        remoteServerUrl != null,
+                        onToggleRemoteServer
+                    )
+                    if (remoteServerUrl != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(remoteServerUrl, color = HudColors.Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            FishyGhostPillButton("Copy URL", onClick = { onCopyRemoteUrl(remoteServerUrl) })
+                        }
+                    }
                 }
             }
         }

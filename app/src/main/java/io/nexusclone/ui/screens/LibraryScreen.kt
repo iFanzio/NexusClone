@@ -27,16 +27,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Launch
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NoteAdd
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
@@ -44,9 +50,12 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -74,8 +83,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import io.nexusclone.data.BackupArchiveInfo
 import io.nexusclone.data.CloneInstance
+import io.nexusclone.data.CloneProgressState
 import io.nexusclone.data.ControlsMode
 import io.nexusclone.data.HostAppItem
+import io.nexusclone.data.InstanceStatus
 import io.nexusclone.data.LiveSessionState
 import io.nexusclone.ui.theme.FishyBackground
 import io.nexusclone.ui.theme.FishyGhostPillButton
@@ -83,8 +94,11 @@ import io.nexusclone.ui.theme.FishyPrimaryPillButton
 import io.nexusclone.ui.theme.HudCard
 import io.nexusclone.ui.theme.HudColors
 import io.nexusclone.ui.theme.HudStatusPill
+import io.nexusclone.ui.theme.NexusCheckbox
 import io.nexusclone.ui.theme.NexusFocusRing
 import io.nexusclone.ui.theme.NexusSlidingTabs
+import io.nexusclone.ui.theme.NexusToggle
+import io.nexusclone.ui.theme.nexusChipColors
 import io.nexusclone.ui.theme.nexusTextFieldColors
 import io.nexusclone.vault.CloneFileItem
 import io.nexusclone.vault.CloneFileManager
@@ -100,11 +114,19 @@ fun LibraryScreen(
     liveSessions: Map<String, LiveSessionState>,
     controlsMode: ControlsMode,
     backups: List<BackupArchiveInfo>,
+    cloneProgress: CloneProgressState? = null,
     initialSubTab: Int = 0,
     initialCloneKey: String? = null,
     onBulkCloneHostApp: (HostAppItem, Int) -> Unit,
     onInstallApkBulk: (Int) -> Unit,
+    onInstallApkUrl: (String, Int, Boolean) -> Unit,
+    onOpenDeltaDownload: () -> Unit,
+    onCancelCloneProgress: () -> Unit,
     onUpdateAllClones: () -> Unit,
+    onRenameClone: (CloneInstance, String) -> Unit,
+    onBulkStartClones: (List<CloneInstance>) -> Unit,
+    onBulkStopClones: (List<CloneInstance>) -> Unit,
+    onBulkDeleteClones: (List<CloneInstance>) -> Unit,
     onStartLive: (CloneInstance) -> Unit,
     onLaunchForeground: (CloneInstance) -> Unit,
     onStopClone: (CloneInstance) -> Unit,
@@ -121,8 +143,12 @@ fun LibraryScreen(
     var subTab by remember(initialSubTab) { mutableIntStateOf(initialSubTab) }
     var selectedFilesCloneKey by remember(initialCloneKey) { mutableStateOf(initialCloneKey) }
     var searchQuery by remember { mutableStateOf("") }
+    var statusFilter by remember { mutableIntStateOf(0) } // 0=All, 1=Online, 2=Starting, 3=Stopped
+    var selectMode by remember { mutableStateOf(false) }
+    var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showAddClonesDialog by remember { mutableStateOf(false) }
     var showApkCountDialog by remember { mutableStateOf(false) }
+    var renameCloneTarget by remember { mutableStateOf<CloneInstance?>(null) }
     var confirmDeleteClone by remember { mutableStateOf<CloneInstance?>(null) }
 
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
@@ -213,32 +239,134 @@ fun LibraryScreen(
                         )
                     }
 
+                    if (cloneProgress != null) {
+                        Spacer(Modifier.height(8.dp))
+                        HudCard(modifier = Modifier.fillMaxWidth(), accentColor = HudColors.Cyan) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "${cloneProgress.title} (${cloneProgress.current}/${cloneProgress.total})",
+                                        color = HudColors.HeadingInk,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    FishyGhostPillButton(
+                                        text = "Stop creating",
+                                        onClick = onCancelCloneProgress,
+                                        textColor = HudColors.Crimson
+                                    )
+                                }
+                                if (cloneProgress.detail.isNotBlank()) {
+                                    Text(cloneProgress.detail, color = HudColors.TextMuted, fontSize = 11.sp)
+                                }
+                                LinearProgressIndicator(
+                                    progress = { (cloneProgress.current.toFloat() / cloneProgress.total.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(99.dp))
+                                )
+                            }
+                        }
+                    }
+
                     if (clones.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
+                        // Axiom Status Filter Pills (All / Online / Starting / Stopped)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val onlineCount = clones.count { liveSessions[it.instanceKey]?.instanceStatus == InstanceStatus.IN_GAME }
+                            val startingCount = clones.count {
+                                val st = liveSessions[it.instanceKey]?.instanceStatus
+                                st == InstanceStatus.STARTING || st == InstanceStatus.JOINING
+                            }
+                            val stoppedCount = clones.count { !liveSessions.containsKey(it.instanceKey) }
+                            listOf(
+                                0 to "All (${clones.size})",
+                                1 to "Online ($onlineCount)",
+                                2 to "Starting ($startingCount)",
+                                3 to "Stopped ($stoppedCount)"
+                            ).forEach { (idx, lbl) ->
+                                FilterChip(
+                                    selected = statusFilter == idx,
+                                    onClick = { statusFilter = idx },
+                                    colors = nexusChipColors(),
+                                    label = { Text(lbl, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(6.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                "${clones.size} instance(s) installed",
-                                color = HudColors.TextMuted,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            FishyGhostPillButton(
-                                text = "Update All",
-                                onClick = onUpdateAllClones
-                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FishyGhostPillButton(
+                                    text = if (selectMode) "Done" else "Select",
+                                    onClick = {
+                                        selectMode = !selectMode
+                                        if (!selectMode) selectedKeys = emptySet()
+                                    }
+                                )
+                                if (selectMode && selectedKeys.isNotEmpty()) {
+                                    val chosen = clones.filter { it.instanceKey in selectedKeys }
+                                    FishyPrimaryPillButton(
+                                        text = "Start (${chosen.size})",
+                                        onClick = {
+                                            onBulkStartClones(chosen)
+                                            selectMode = false
+                                            selectedKeys = emptySet()
+                                        }
+                                    )
+                                    FishyGhostPillButton(
+                                        text = "Stop",
+                                        onClick = {
+                                            onBulkStopClones(chosen)
+                                            selectMode = false
+                                            selectedKeys = emptySet()
+                                        }
+                                    )
+                                    FishyGhostPillButton(
+                                        text = "Delete",
+                                        textColor = HudColors.Crimson,
+                                        onClick = {
+                                            onBulkDeleteClones(chosen)
+                                            selectMode = false
+                                            selectedKeys = emptySet()
+                                        }
+                                    )
+                                }
+                            }
+                            if (!selectMode) {
+                                FishyGhostPillButton(
+                                    text = "Update All",
+                                    onClick = onUpdateAllClones
+                                )
+                            }
                         }
                     }
 
                     Spacer(Modifier.height(10.dp))
 
-                    val filtered = remember(clones, searchQuery) {
-                        if (searchQuery.isBlank()) clones
-                        else clones.filter {
-                            it.displayLabel.contains(searchQuery, true) || it.packageName.contains(searchQuery, true)
+                    val filtered = remember(clones, searchQuery, statusFilter, liveSessions) {
+                        clones.filter { inst ->
+                            val matchesSearch = searchQuery.isBlank() ||
+                                inst.displayLabel.contains(searchQuery, true) ||
+                                inst.packageName.contains(searchQuery, true)
+                            val live = liveSessions[inst.instanceKey]
+                            val matchesStatus = when (statusFilter) {
+                                1 -> live?.instanceStatus == InstanceStatus.IN_GAME
+                                2 -> live?.instanceStatus == InstanceStatus.STARTING || live?.instanceStatus == InstanceStatus.JOINING
+                                3 -> live == null
+                                else -> true
+                            }
+                            matchesSearch && matchesStatus
                         }
                     }
 
@@ -250,7 +378,7 @@ fun LibraryScreen(
                                     .padding(24.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text("No clones yet", color = HudColors.HeadingInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text("No clones match", color = HudColors.HeadingInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.height(6.dp))
                                 Text(
                                     "Tap + Add to clone 1 to 10 instances of Roblox or any app at once.",
@@ -272,8 +400,18 @@ fun LibraryScreen(
                                 CloneLibraryCard(
                                     instance = inst,
                                     live = live,
+                                    selectMode = selectMode,
+                                    isSelected = inst.instanceKey in selectedKeys,
+                                    onToggleSelect = {
+                                        selectedKeys = if (inst.instanceKey in selectedKeys) {
+                                            selectedKeys - inst.instanceKey
+                                        } else {
+                                            selectedKeys + inst.instanceKey
+                                        }
+                                    },
                                     onStartLive = { onStartLive(inst) },
                                     onLaunchForeground = { onLaunchForeground(inst) },
+                                    onRename = { renameCloneTarget = inst },
                                     onOpenFiles = {
                                         selectedFilesCloneKey = inst.instanceKey
                                         subTab = 1
@@ -319,12 +457,14 @@ fun LibraryScreen(
 
     if (showApkCountDialog) {
         var qty by remember { mutableIntStateOf(1) }
+        var apkUrl by remember { mutableStateOf("") }
+        var updateExisting by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showApkCountDialog = false },
-            title = { Text("Install APK into Clones", fontWeight = FontWeight.Bold) },
+            title = { Text("Install APK / Direct Link", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Choose how many clone slots to install the APK into:", fontSize = 13.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Clone slots to install into:", fontSize = 12.sp, color = HudColors.TextMuted)
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -333,20 +473,96 @@ fun LibraryScreen(
                             FilterChip(
                                 selected = qty == n,
                                 onClick = { qty = n },
+                                colors = nexusChipColors(),
                                 label = { Text("${n}×") }
                             )
                         }
                     }
+                    OutlinedTextField(
+                        value = apkUrl,
+                        onValueChange = { apkUrl = it },
+                        label = { Text("Link to an APK (GitHub / direct URL)") },
+                        placeholder = { Text("https://.../app.apk", fontSize = 12.sp) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = nexusTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Update existing clones in-place", fontSize = 12.sp, color = HudColors.TextPrimary)
+                        NexusToggle(checked = updateExisting, onCheckedChange = { updateExisting = it })
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        FishyGhostPillButton(
+                            text = "Get Delta",
+                            onClick = {
+                                showApkCountDialog = false
+                                onOpenDeltaDownload()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FishyGhostPillButton(
+                            text = "Pick File",
+                            onClick = {
+                                showApkCountDialog = false
+                                onInstallApkBulk(qty)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = apkUrl.trim().startsWith("http"),
+                    onClick = {
+                        showApkCountDialog = false
+                        onInstallApkUrl(apkUrl.trim(), qty, updateExisting)
+                    }
+                ) { Text("Download & Install") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showApkCountDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    renameCloneTarget?.let { inst ->
+        var newName by remember(inst.instanceKey) { mutableStateOf(inst.customName) }
+        AlertDialog(
+            onDismissRequest = { renameCloneTarget = null },
+            title = { Text("Rename Session", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Leave empty to use default slot name (${inst.appName} #${inst.userId + 1}).",
+                        fontSize = 12.sp,
+                        color = HudColors.TextMuted
+                    )
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        label = { Text("Custom Name") },
+                        placeholder = { Text("e.g. Main Farm, Alt 1...") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = nexusTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    showApkCountDialog = false
-                    onInstallApkBulk(qty)
-                }) { Text("Pick APK") }
+                    renameCloneTarget = null
+                    onRenameClone(inst, newName)
+                }) { Text("Save") }
             },
             dismissButton = {
-                TextButton(onClick = { showApkCountDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { renameCloneTarget = null }) { Text("Cancel") }
             }
         )
     }
@@ -373,30 +589,44 @@ fun LibraryScreen(
 private fun CloneLibraryCard(
     instance: CloneInstance,
     live: LiveSessionState?,
+    selectMode: Boolean,
+    isSelected: Boolean,
+    onToggleSelect: () -> Unit,
     onStartLive: () -> Unit,
     onLaunchForeground: () -> Unit,
+    onRename: () -> Unit,
     onOpenFiles: () -> Unit,
     onStop: () -> Unit,
     onClearData: () -> Unit,
     onDelete: () -> Unit
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
     val iconBmp = remember(instance.icon) {
         runCatching { instance.icon?.toBitmap(96, 96)?.asImageBitmap() }.getOrNull()
     }
-    HudCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    HudCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (selectMode) Modifier.clickable(onClick = onToggleSelect) else Modifier),
+        accentColor = if (isSelected) HudColors.Cyan else HudColors.BorderSubtle
+    ) {
+        Column(modifier = Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(HudColors.tokens.artTop),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (iconBmp != null) {
-                        Image(iconBmp, contentDescription = instance.displayLabel, modifier = Modifier.size(34.dp))
-                    } else {
-                        Text(instance.appName.take(1).uppercase(), color = HudColors.HeadingInk, fontWeight = FontWeight.Bold)
+                if (selectMode) {
+                    NexusCheckbox(checked = isSelected, onCheckedChange = { onToggleSelect() })
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(HudColors.tokens.inputBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (iconBmp != null) {
+                            Image(iconBmp, contentDescription = instance.displayLabel, modifier = Modifier.size(32.dp))
+                        } else {
+                            Text(instance.appName.take(1).uppercase(), color = HudColors.HeadingInk, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -415,35 +645,54 @@ private fun CloneLibraryCard(
                         color = if (live != null) HudColors.Emerald else HudColors.TextSubtle
                     )
                 }
+                Box {
+                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.MoreVert, "Session menu", tint = HudColors.TextMuted, modifier = Modifier.size(17.dp))
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Rename") },
+                            leadingIcon = { Icon(Icons.Default.Edit, null, modifier = Modifier.size(16.dp)) },
+                            onClick = { menuExpanded = false; onRename() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Open Foreground") },
+                            leadingIcon = { Icon(Icons.Default.Launch, null, modifier = Modifier.size(16.dp)) },
+                            onClick = { menuExpanded = false; onLaunchForeground() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Executor Files") },
+                            leadingIcon = { Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(16.dp)) },
+                            onClick = { menuExpanded = false; onOpenFiles() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Stop Session") },
+                            leadingIcon = { Icon(Icons.Default.Stop, null, tint = HudColors.Amber, modifier = Modifier.size(16.dp)) },
+                            onClick = { menuExpanded = false; onStop() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Clear App Data") },
+                            leadingIcon = { Icon(Icons.Default.CleaningServices, null, modifier = Modifier.size(16.dp)) },
+                            onClick = { menuExpanded = false; onClearData() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Delete Session", color = HudColors.Crimson) },
+                            leadingIcon = { Icon(Icons.Default.Delete, null, tint = HudColors.Crimson, modifier = Modifier.size(16.dp)) },
+                            onClick = { menuExpanded = false; onDelete() }
+                        )
+                    }
+                }
             }
 
             FishyPrimaryPillButton(
-                text = "Launch",
+                text = if (live != null) "Live" else "Launch",
                 onClick = onStartLive,
                 modifier = Modifier.fillMaxWidth(),
-                leadingIcon = { Icon(Icons.Default.Tv, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
+                leadingIcon = { Icon(Icons.Default.Tv, null, tint = HudColors.OnPrimary, modifier = Modifier.size(14.dp)) }
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                IconButton(onClick = onLaunchForeground, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Default.Launch, "Open", tint = HudColors.HeadingInk, modifier = Modifier.size(16.dp))
-                }
-                IconButton(onClick = onOpenFiles, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Default.FolderOpen, "Files", tint = HudColors.Cyan, modifier = Modifier.size(16.dp))
-                }
-                IconButton(onClick = onStop, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Default.Stop, "Stop", tint = HudColors.Amber, modifier = Modifier.size(16.dp))
-                }
-                IconButton(onClick = onClearData, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Default.CleaningServices, "Clear", tint = HudColors.TextMuted, modifier = Modifier.size(15.dp))
-                }
-                IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Default.Delete, "Delete", tint = HudColors.Crimson, modifier = Modifier.size(16.dp))
-                }
-            }
         }
     }
 }

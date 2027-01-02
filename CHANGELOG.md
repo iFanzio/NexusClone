@@ -2,6 +2,16 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v3.1.0] - 2027-01-02
+
+### Full Axiom Lite Layout & Feature Suite
+- **Axiom Topbar + Slide-Out Drawer (Portrait) & Left Sidebar (Landscape):** Replaced the bottom bar with a clean Axiom-style topbar + swipeable navigation drawer (`INSTANCES` · `WORKSPACE`) with live session/clone/account counts, controls pill, and pinned RAM/CPU footer.
+- **Inline Session Rename:** Rename any clone (`Roblox #2` → `"Main Farm"`) from the 3-dot menu — reflected everywhere across Sessions, Library, Accounts, Discord reports, and Browser Remote.
+- **Status Filter Pills, Multi-Select Bulk Actions & 3-Dot Session Menu:** Filter clones by `All / Online / Starting / Stopped`, multi-select for bulk Start / Stop / Delete, and access Rename / Open Foreground / Files / Stop / Clear Data / Delete from a clean 3-dot menu.
+- **Direct APK URL Downloader & "Get Delta" Shortcut:** Paste any direct APK link (GitHub/CDN/direct URL) with optional in-place update mode, or tap **Get Delta** straight from the APK dialog.
+- **Live Creation / Update Progress Bar + Cancel:** Real-time progress bar with a **Stop creating** button when cloning, downloading, or updating multiple instances.
+- **Local Browser Remote Control (LAN):** Toggle on in **Settings → Controls** to view live frames, tap previews, and Start / Restart / Stop clones right from your PC browser on the same Wi-Fi (`http://<phone-ip>:8765`).
+
 ## [v3.0.0] - 2027-01-02
 
 ### Axiom-Inspired UI/UX Overhaul & Theme Engine Rebuild

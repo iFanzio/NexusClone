@@ -582,6 +582,11 @@ object LiveDisplayManager {
         }
     }
 
+    fun updateSessionLabel(instanceKey: String, newLabel: String) {
+        val cur = _sessions.value[instanceKey] ?: return
+        updateSession(cur.copy(label = newLabel))
+    }
+
     fun setCpuLimit(context: Context, instanceKey: String, level: CpuLimitLevel) {
         val prefs = NexusPrefs(context)
         val existing = prefs.loadInstanceSettings(instanceKey)

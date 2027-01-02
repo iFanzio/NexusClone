@@ -12,8 +12,15 @@ import io.nexusclone.data.ActivityLogStore
 import io.nexusclone.data.CloneInstance
 import io.nexusclone.data.HostAppItem
 import io.nexusclone.data.LogEventType
+import io.nexusclone.data.NexusPrefs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackbox.core.GmsCore
 import top.niunaijun.blackbox.core.env.BEnvironment
@@ -57,6 +64,7 @@ object CloneEngineManager {
                     appInfo?.loadLabel(pm)?.toString()
                 }.getOrNull() ?: pkg
                 val icon = runCatching { appInfo?.loadIcon(pm) }.getOrNull()
+                val customName = NexusPrefs(context).getCustomCloneName("$pkg#$uid")
                 result.add(
                     CloneInstance(
                         packageName = pkg,
@@ -65,7 +73,8 @@ object CloneEngineManager {
                         versionName = pi.versionName ?: "1.0",
                         icon = icon,
                         isRunning = isInstanceRunning(context, pkg),
-                        isRobloxVariant = isRobloxPackage(pkg)
+                        isRobloxVariant = isRobloxPackage(pkg),
+                        customName = customName
                     )
                 )
             }
@@ -150,12 +159,15 @@ object CloneEngineManager {
 
     suspend fun cloneInstalledAppBulk(
         packageName: String,
-        count: Int
+        count: Int,
+        onProgress: (Int, Int) -> Unit = { _, _ -> }
     ): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val safeCount = count.coerceIn(1, 10)
             var created = 0
-            repeat(safeCount) {
+            for (i in 1..safeCount) {
+                currentCoroutineContext().ensureActive()
+                onProgress(i, safeCount)
                 val res = cloneInstalledApp(packageName, coverExisting = false)
                 if (res.isSuccess) created++
             }
@@ -164,13 +176,19 @@ object CloneEngineManager {
         }
     }
 
-    suspend fun installFromApkUri(uri: Uri, count: Int = 1): Result<Pair<String, Int>> = withContext(Dispatchers.IO) {
+    suspend fun installFromApkUri(
+        uri: Uri,
+        count: Int = 1,
+        onProgress: (Int, Int) -> Unit = { _, _ -> }
+    ): Result<Pair<String, Int>> = withContext(Dispatchers.IO) {
         runCatching {
             val core = BlackBoxCore.get()
             val safeCount = count.coerceIn(1, 10)
             var lastPkg = "unknown"
             var created = 0
-            repeat(safeCount) { idx ->
+            for (idx in 0 until safeCount) {
+                currentCoroutineContext().ensureActive()
+                onProgress(idx + 1, safeCount)
                 val targetUser = if (idx == 0 && lastPkg == "unknown") {
                     val users = core.users.map { it.id }.ifEmpty { listOf(0) }
                     users.firstOrNull() ?: 0
@@ -193,6 +211,109 @@ object CloneEngineManager {
                 instanceLabel = lastPkg
             )
             lastPkg to created
+        }
+    }
+
+    suspend fun downloadAndInstallApkFromUrl(
+        context: Context,
+        rawUrl: String,
+        count: Int = 1,
+        coverExisting: Boolean = false,
+        onProgress: (String, Int, Int) -> Unit = { _, _, _ -> }
+    ): Result<Pair<String, Int>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val trimmed = rawUrl.trim()
+            require(trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+                "Enter a valid http:// or https:// APK link"
+            }
+            onProgress("Downloading APK...", 0, 100)
+            val tmpFile = File(context.cacheDir, "nexus_dl_${System.currentTimeMillis()}.apk")
+            try {
+                var currentUrl = trimmed
+                var conn: HttpURLConnection? = null
+                repeat(5) {
+                    val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 20_000
+                        readTimeout = 30_000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "NexusClone/3.1")
+                    }
+                    val code = c.responseCode
+                    if (code in 300..399) {
+                        val loc = c.getHeaderField("Location")
+                        c.disconnect()
+                        if (!loc.isNullOrBlank()) currentUrl = loc
+                    } else {
+                        conn = c
+                        return@repeat
+                    }
+                }
+                val activeConn = conn ?: error("Download redirect failed")
+                if (activeConn.responseCode !in 200..299) {
+                    error("HTTP ${activeConn.responseCode} downloading APK")
+                }
+                val totalBytes = activeConn.contentLengthLong
+                activeConn.inputStream.use { input ->
+                    FileOutputStream(tmpFile).use { output ->
+                        val buf = ByteArray(16 * 1024)
+                        var readTotal = 0L
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            output.write(buf, 0, n)
+                            readTotal += n
+                            val pct = if (totalBytes > 0) ((readTotal * 100) / totalBytes).toInt().coerceIn(0, 100) else 50
+                            val mb = readTotal / (1024f * 1024f)
+                            onProgress(String.format("Downloading %.1f MB...", mb), pct, 100)
+                        }
+                    }
+                }
+                activeConn.disconnect()
+
+                val core = BlackBoxCore.get()
+                if (coverExisting) {
+                    val users = core.users.map { it.id }.ifEmpty { listOf(0) }
+                    var updated = 0
+                    var pkg = "unknown"
+                    users.forEachIndexed { idx, uid ->
+                        currentCoroutineContext().ensureActive()
+                        onProgress("Updating slot #${uid + 1}...", idx + 1, users.size)
+                        val res = core.installPackageAsUser(tmpFile, uid)
+                        if (res.success) {
+                            pkg = res.packageName ?: pkg
+                            updated++
+                        }
+                    }
+                    if (updated == 0) error("Failed to update clones from APK")
+                    pkg to updated
+                } else {
+                    val safeCount = count.coerceIn(1, 10)
+                    var lastPkg = "unknown"
+                    var created = 0
+                    for (idx in 0 until safeCount) {
+                        currentCoroutineContext().ensureActive()
+                        onProgress("Installing clone ${idx + 1}/$safeCount...", idx + 1, safeCount)
+                        val targetUser = if (idx == 0 && lastPkg == "unknown") {
+                            val users = core.users.map { it.id }.ifEmpty { listOf(0) }
+                            users.firstOrNull() ?: 0
+                        } else {
+                            findNextFreeUserId(lastPkg)
+                        }
+                        ensureUserExists(targetUser)
+                        val res = core.installPackageAsUser(tmpFile, targetUser)
+                        if (res.success) {
+                            lastPkg = res.packageName ?: lastPkg
+                            created++
+                        } else if (created == 0) {
+                            error(res.msg ?: "APK install failed")
+                        }
+                    }
+                    lastPkg to created
+                }
+            } finally {
+                tmpFile.delete()
+            }
         }
     }
 

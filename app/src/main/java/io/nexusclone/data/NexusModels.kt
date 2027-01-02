@@ -117,11 +117,19 @@ data class CloneInstance(
     val versionName: String,
     val icon: Drawable? = null,
     val isRunning: Boolean = false,
-    val isRobloxVariant: Boolean = false
+    val isRobloxVariant: Boolean = false,
+    val customName: String = ""
 ) {
     val instanceKey: String get() = "$packageName#$userId"
-    val displayLabel: String get() = if (userId == 0) appName else "$appName #${userId + 1}"
+    val displayLabel: String get() = customName.ifBlank { if (userId == 0) appName else "$appName #${userId + 1}" }
 }
+
+data class CloneProgressState(
+    val title: String,
+    val current: Int,
+    val total: Int,
+    val detail: String = ""
+)
 
 data class HostAppItem(
     val packageName: String,

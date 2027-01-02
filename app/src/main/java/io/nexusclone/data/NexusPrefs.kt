@@ -67,6 +67,28 @@ class NexusPrefs(context: Context) {
         get() = prefs.getBoolean("start_after_reboot", false)
         set(value) = prefs.edit().putBoolean("start_after_reboot", value).apply()
 
+    var remoteServerEnabled: Boolean
+        get() = prefs.getBoolean("remote_server_enabled", false)
+        set(value) = prefs.edit().putBoolean("remote_server_enabled", value).apply()
+
+    var remoteServerPort: Int
+        get() = prefs.getInt("remote_server_port", 8765).coerceIn(1024, 65535)
+        set(value) = prefs.edit().putInt("remote_server_port", value.coerceIn(1024, 65535)).apply()
+
+    fun getCustomCloneName(instanceKey: String): String {
+        val raw = prefs.getString("custom_clone_names_json", null) ?: return ""
+        return runCatching { JSONObject(raw).optString(instanceKey, "") }.getOrDefault("")
+    }
+
+    fun setCustomCloneName(instanceKey: String, name: String) {
+        val root = runCatching {
+            JSONObject(prefs.getString("custom_clone_names_json", "{}") ?: "{}")
+        }.getOrDefault(JSONObject())
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) root.remove(instanceKey) else root.put(instanceKey, trimmed)
+        prefs.edit().putString("custom_clone_names_json", root.toString()).apply()
+    }
+
     var screenOrientationMode: ScreenOrientationMode
         get() = ScreenOrientationMode.entries.find { it.name == prefs.getString("screen_orientation_mode", null) }
             ?: ScreenOrientationMode.AUTO
