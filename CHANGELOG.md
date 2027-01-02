@@ -2,6 +2,18 @@
 
 All notable changes to **NexusClone** are documented here.
 
+## [v4.0.0] - 2027-01-02
+
+### Flagship v4.0.0 — Full Axiom-Grade Experience & Instant Topbar Controls
+- **Instant Topbar Quick Actions (No Hunting in Settings!):**
+  - **1-Tap Quick Theme Switcher (`🌙`/`☀️`):** Switch between **Obsidian / Paper / Pure Black** and all 7 palettes (**Axiom, Deep Sea, Honeycomb, Moss, Cherry Cola, Frost, Sorbet**) straight from the top-right bar.
+  - **1-Tap Quick Auto-Rejoin Sheet (`⚡`):** Toggle Auto-Rejoin, Auto-Join on Launch, edit your Place ID / Private Server link, or hit **Join All Running Now** from any screen.
+- **Full 5-Tab `Manage session` Studio (`Essentials` · `Graphics` · `CPU` · `Automation` · `Controls`):**
+  - Every setting card now features a **34dp tinted rounded-square icon container**, crisp tag badges (`Experimental`, `Next start`), `Standard | Advanced` segmented controls, right-aligned inline unit inputs (`15 FPS`), a collapsible **`Changes from default (N)`** summary accordion with per-setting reset arrows, and a floating **sticky `Unsaved changes` bottom bar** (`Discard changes` | `Save settings`).
+- **New `Overview` & `Presets` Screens:**
+  - **Overview:** 2-column Device & Sessions summary cards, live CPU/RAM telemetry bars, quick Start All / Stop All, and live Activity Log.
+  - **Presets:** 1-tap performance profiles (**`Ultralight AFK`**, **`Light Farm`**, **`Smooth`**) that apply Headless + FastFlags + RAM Trimming + FPS caps to all clones at once, plus dashed custom slot cards.
+
 ## [v3.3.0] - 2027-01-02
 
 ### Complete Axiom UI/UX Rebuild (Settings, Library Launch Rows & Session Presets)

@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -32,10 +34,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
@@ -45,6 +52,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -81,19 +89,28 @@ import io.nexusclone.data.CookieSessionEntry
 import io.nexusclone.data.HostAppItem
 import io.nexusclone.data.NexusPrefs
 import io.nexusclone.data.ScreenOrientationMode
+import io.nexusclone.data.ThemeMode
+import io.nexusclone.data.ThemePalette
 import io.nexusclone.display.LiveDisplayManager
+import io.nexusclone.engine.AxiomPerformanceEngine
 import io.nexusclone.engine.CloneEngineManager
 import io.nexusclone.engine.SystemTelemetry
 import io.nexusclone.recovery.DiscordAlertSender
 import io.nexusclone.ui.screens.AccountsScreen
 import io.nexusclone.ui.screens.LibraryScreen
+import io.nexusclone.ui.screens.OverviewScreen
+import io.nexusclone.ui.screens.PresetsScreen
 import io.nexusclone.ui.screens.SessionsScreen
 import io.nexusclone.ui.screens.SettingsScreen
+import io.nexusclone.ui.theme.AxiomPillChip
 import io.nexusclone.ui.theme.FishyGhostPillButton
 import io.nexusclone.ui.theme.FishyPrimaryPillButton
 import io.nexusclone.ui.theme.HudColors
 import io.nexusclone.ui.theme.NexusBadge
+import io.nexusclone.ui.theme.NexusSegmentedControl
 import io.nexusclone.ui.theme.NexusTheme
+import io.nexusclone.ui.theme.NexusToggle
+import io.nexusclone.ui.theme.nexusTextFieldColors
 import io.nexusclone.vault.CloneBackupManager
 import io.nexusclone.vault.CloneFileManager
 import io.nexusclone.vault.CookieSessionManager
@@ -193,6 +210,8 @@ class NexusActivity : ComponentActivity() {
                 var showStartupControlsPrompt by remember {
                     mutableStateOf(ControlsBridge.activeMode.value == ControlsMode.NONE)
                 }
+                var showQuickThemeDialog by remember { mutableStateOf(false) }
+                var showQuickRejoinDialog by remember { mutableStateOf(false) }
 
                 val liveSessions by LiveDisplayManager.sessions.collectAsState()
                 val batchStatus by LiveDisplayManager.batchStatus.collectAsState()
@@ -539,6 +558,58 @@ class NexusActivity : ComponentActivity() {
                                 onToast = { toast(it) }
                             )
 
+                            4 -> OverviewScreen(
+                                clones = clones,
+                                sessions = liveSessions,
+                                telemetry = telemetry,
+                                controlsMode = controlsMode,
+                                remoteServerUrl = remoteServerUrl,
+                                logs = logs,
+                                onOpenSessions = { selectedTab = 0 },
+                                onOpenLibrary = { selectedTab = 1 },
+                                onOpenControls = {
+                                    settingsInitialSection = 4
+                                    selectedTab = 3
+                                },
+                                onStartAll = {
+                                    selectedTab = 0
+                                    LiveDisplayManager.startAllStaggered(this@NexusActivity, clones)
+                                },
+                                onStopAll = { LiveDisplayManager.stopAllSessions(this@NexusActivity) }
+                            )
+
+                            5 -> PresetsScreen(
+                                activeDefaultMode = prefs.defaultLightMode,
+                                globalHeadless = prefs.globalHeadlessEnabled,
+                                globalRamTrim = prefs.globalRamTrimLevel,
+                                runningCount = liveSessions.size,
+                                onApplyPresetGlobal = { preset ->
+                                    prefs.defaultLightMode = preset.mode
+                                    prefs.globalHeadlessEnabled = preset.headless
+                                    prefs.globalRamTrimLevel = preset.ramTrim
+                                    clones.forEach { c ->
+                                        val updated = prefs.loadInstanceSettings(c.instanceKey).copy(
+                                            lightMode = preset.mode,
+                                            headlessEnabled = preset.headless,
+                                            ramTrimLevel = preset.ramTrim,
+                                            fpsLimit = preset.fps,
+                                            fastFlagsEnabled = preset.mode != io.nexusclone.data.SessionLightMode.DEFAULT
+                                        )
+                                        prefs.saveInstanceSettings(c.instanceKey, updated)
+                                        AxiomPerformanceEngine.applyFastFlagsForClone(
+                                            c.packageName, c.userId, preset.mode, preset.fps, preset.headless
+                                        )
+                                    }
+                                    liveSessions.keys.forEach { k ->
+                                        LiveDisplayManager.setLightMode(this@NexusActivity, k, preset.mode)
+                                        LiveDisplayManager.setSessionFpsLimit(this@NexusActivity, k, preset.fps)
+                                        LiveDisplayManager.setRamTrimLevel(this@NexusActivity, k, preset.ramTrim)
+                                        LiveDisplayManager.setHeadlessMode(this@NexusActivity, k, preset.headless)
+                                    }
+                                    toast("Applied ${preset.name} preset to all clones!")
+                                }
+                            )
+
                             else -> SettingsScreen(
                                 initialSection = settingsInitialSection,
                                 clones = clones,
@@ -765,7 +836,20 @@ class NexusActivity : ComponentActivity() {
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                             Text(
-                                "INSTANCES",
+                                "OVERVIEW",
+                                color = HudColors.TextSubtle,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                            SidebarNavItem("Overview", Icons.Default.Dashboard, selectedTab == 4) {
+                                selectedTab = 4; onNavigate()
+                            }
+
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "WORKSPACE",
                                 color = HudColors.TextSubtle,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -778,10 +862,13 @@ class NexusActivity : ComponentActivity() {
                             SidebarNavItem("Library", Icons.Default.Apps, selectedTab == 1, badgeCount = clones.size) {
                                 libraryInitialSubTab = 0; selectedTab = 1; onNavigate()
                             }
+                            SidebarNavItem("Presets", Icons.Default.Tune, selectedTab == 5) {
+                                selectedTab = 5; onNavigate()
+                            }
 
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(6.dp))
                             Text(
-                                "WORKSPACE",
+                                "MANAGE",
                                 color = HudColors.TextSubtle,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -792,7 +879,7 @@ class NexusActivity : ComponentActivity() {
                                 selectedTab = 2; onNavigate()
                             }
                             SidebarNavItem("Settings", Icons.Default.Settings, selectedTab == 3) {
-                                settingsInitialSection = -1; selectedTab = 3; onNavigate()
+                                settingsInitialSection = 2; selectedTab = 3; onNavigate()
                             }
                         }
 
@@ -843,6 +930,8 @@ class NexusActivity : ComponentActivity() {
                         0 -> "Sessions"
                         1 -> "Library"
                         2 -> "Accounts"
+                        4 -> "Overview"
+                        5 -> "Presets"
                         else -> "Settings"
                     }
                     ModalNavigationDrawer(
@@ -887,8 +976,39 @@ class NexusActivity : ComponentActivity() {
                                     }
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
+                                        // 1-tap Auto-Rejoin Quick Sheet button right in the Topbar!
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = HudColors.tokens.inputBg,
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (recoveryConfig.masterEnabled) HudColors.Emerald.copy(alpha = 0.5f) else HudColors.tokens.cardBorder
+                                            ),
+                                            modifier = Modifier.clickable { showQuickRejoinDialog = true }
+                                        ) {
+                                            Icon(
+                                                Icons.Default.AutoFixHigh,
+                                                "Quick Auto-Rejoin",
+                                                tint = if (recoveryConfig.masterEnabled) HudColors.Emerald else HudColors.TextMuted,
+                                                modifier = Modifier.padding(6.dp).size(16.dp)
+                                            )
+                                        }
+                                        // 1-tap Quick Theme Switcher right in the Topbar!
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = HudColors.tokens.inputBg,
+                                            border = BorderStroke(1.dp, HudColors.tokens.cardBorder),
+                                            modifier = Modifier.clickable { showQuickThemeDialog = true }
+                                        ) {
+                                            Icon(
+                                                if (HudColors.tokens.isDark) Icons.Default.DarkMode else Icons.Default.LightMode,
+                                                "Quick Theme",
+                                                tint = HudColors.HeadingInk,
+                                                modifier = Modifier.padding(6.dp).size(16.dp)
+                                            )
+                                        }
                                         if (remoteServerUrl != null) {
                                             Surface(
                                                 shape = RoundedCornerShape(8.dp),
@@ -899,14 +1019,12 @@ class NexusActivity : ComponentActivity() {
                                                     selectedTab = 3
                                                 }
                                             ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    Icon(Icons.Default.Language, null, tint = HudColors.Emerald, modifier = Modifier.size(13.dp))
-                                                    Text("Web", color = HudColors.Emerald, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                                }
+                                                Icon(
+                                                    Icons.Default.Language,
+                                                    "Web Remote",
+                                                    tint = HudColors.Emerald,
+                                                    modifier = Modifier.padding(6.dp).size(16.dp)
+                                                )
                                             }
                                         }
                                         Surface(
@@ -923,7 +1041,7 @@ class NexusActivity : ComponentActivity() {
                                                 color = if (controlsMode == ControlsMode.NONE) HudColors.Crimson else HudColors.Emerald,
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                                             )
                                         }
                                     }
@@ -933,6 +1051,121 @@ class NexusActivity : ComponentActivity() {
                             mainContent(Modifier.weight(1f).fillMaxWidth())
                         }
                     }
+                }
+
+                // Quick Theme Switcher Dialog (accessible 1-tap from Topbar!)
+                if (showQuickThemeDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showQuickThemeDialog = false },
+                        title = { Text("Theme & Palette", fontWeight = FontWeight.Bold) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                NexusSegmentedControl(
+                                    options = ThemeMode.entries.map { it.label },
+                                    selectedIndex = ThemeMode.entries.indexOf(themeMode).coerceAtLeast(0),
+                                    onSelect = { idx ->
+                                        val m = ThemeMode.entries[idx]
+                                        themeMode = m
+                                        prefs.themeMode = m
+                                    }
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    ThemePalette.entries.forEach { p ->
+                                        AxiomPillChip(
+                                            label = p.label,
+                                            selected = themePalette == p,
+                                            onClick = {
+                                                themePalette = p
+                                                prefs.themePalette = p
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { showQuickThemeDialog = false }) { Text("Done") }
+                        }
+                    )
+                }
+
+                // Quick Auto-Rejoin Dialog (accessible 1-tap from Topbar!)
+                if (showQuickRejoinDialog) {
+                    var draftTarget by remember(recoveryConfig) { mutableStateOf(recoveryConfig.sharedFallbackTarget) }
+                    var draftEnabled by remember(recoveryConfig) { mutableStateOf(recoveryConfig.masterEnabled) }
+                    var draftAutoJoin by remember(recoveryConfig) { mutableStateOf(recoveryConfig.autoJoinOnLaunch) }
+                    AlertDialog(
+                        onDismissRequest = { showQuickRejoinDialog = false },
+                        title = { Text("Quick Auto-Rejoin", fontWeight = FontWeight.Bold) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Enable Auto-Rejoin", fontSize = 13.sp, color = HudColors.HeadingInk)
+                                    NexusToggle(checked = draftEnabled, onCheckedChange = { draftEnabled = it })
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Auto-Join on Launch", fontSize = 13.sp, color = HudColors.HeadingInk)
+                                    NexusToggle(checked = draftAutoJoin, onCheckedChange = { draftAutoJoin = it })
+                                }
+                                OutlinedTextField(
+                                    value = draftTarget,
+                                    onValueChange = { draftTarget = it },
+                                    label = { Text("Place ID / Private Server URL") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = nexusTextFieldColors(),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                FishyGhostPillButton(
+                                    text = "Join All Running Now",
+                                    onClick = {
+                                        val updated = recoveryConfig.copy(
+                                            masterEnabled = draftEnabled,
+                                            autoJoinOnLaunch = draftAutoJoin,
+                                            sharedFallbackTarget = draftTarget.trim()
+                                        )
+                                        recoveryConfig = updated
+                                        prefs.saveRecoveryConfig(updated)
+                                        LiveDisplayManager.joinAllRunningNow(this@NexusActivity)
+                                        showQuickRejoinDialog = false
+                                        toast("Joining saved target across running clones...")
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val updated = recoveryConfig.copy(
+                                    masterEnabled = draftEnabled,
+                                    autoJoinOnLaunch = draftAutoJoin,
+                                    sharedFallbackTarget = draftTarget.trim()
+                                )
+                                recoveryConfig = updated
+                                prefs.saveRecoveryConfig(updated)
+                                showQuickRejoinDialog = false
+                                toast("Auto-Rejoin settings saved")
+                            }) { Text("Save") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                showQuickRejoinDialog = false
+                                settingsInitialSection = 0
+                                selectedTab = 3
+                            }) { Text("Full Settings") }
+                        }
+                    )
                 }
 
                 // Startup Controls Bridge Prompt
